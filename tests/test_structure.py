@@ -7,7 +7,7 @@ from silent_edge_ai.structure import analyze_market_structure
 
 
 def make_candles(rows):
-    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, tzinfo=UTC)
     return [
         Candle(start + timedelta(minutes=index), *row)
         for index, row in enumerate(rows)

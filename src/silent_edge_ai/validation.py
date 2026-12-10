@@ -1,8 +1,8 @@
 """Chronological validation partitions for historical market research."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from silent_edge_ai.models import Candle
 

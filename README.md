@@ -8,14 +8,16 @@ SILENT EDGE AI is a multi-market research and paper-trading project. Its purpose
 
 The repository contains an initial Python foundation:
 - validated OHLCV candle model and read-only Kraken public OHLC adapter
-- EMA, RSI, Bollinger Bands, and candle-to-indicator analysis
+- EMA, RSI, Bollinger Bands, MACD, Stochastic RSI, ROC, ATR, average range, relative volume, volume spikes, and explicit-session VWAP calculations
+- closed-candle market-structure research: confirmed swings, BOS/CHoCH, liquidity sweeps, FVGs, and ATR displacement
+- initial 4h/1h/15m/5m analysis pipeline that converts calculated indicators and structure events into weighted evidence votes
 - initial research instrument registry for crypto, forex, metals, and indices
 - separate indicator parameter profiles for each market category
 - weighted BUY/SELL/WAIT signal scoring with evidence coverage checks and proposed entry, stop-loss, TP1, and TP2 levels
 - conservative position-sizing helper, daily drawdown check, and paper-order validation
-- starter automated tests (written; execution/CI verification is still pending)
+- automated unit tests and GitHub Actions CI workflow (latest run must be checked before treating the current branch as verified)
 
-This is a foundation, not a finished trading system. It does not yet contain the complete indicator suite, evidence-to-vote adapters for every indicator, all-market data coverage, a complete backtester, AI decision agent, dashboard, or broker connection.
+This is a foundation, not a finished trading system. Evidence adapters are an initial research implementation and still require deeper validation, especially across different market categories and provider volume conventions. The project does not yet contain all-market data coverage, a complete backtester, AI decision agent, dashboard, or broker connection.
 
 ## Initial research instruments
 
@@ -42,7 +44,7 @@ These are research features, not standalone trade instructions. Volume availabil
 
 The signal engine combines six evidence groups using fixed weights: trend 25, momentum 15, volatility 10, volume/liquidity 10, market structure 20, and multi-timeframe confirmation 20. A score of 60–69 is WATCH only; 70–79 is QUALIFIED; 80–89 STRONG; 90–99 VERY STRONG; and 100 FULL ALIGNMENT. The default minimum for a BUY/SELL research signal is 70/100. Missing evidence does not increase a score, required groups must be present, and minimum data coverage is enforced. The score is an alignment index, not a probability of profit.
 
-A qualified signal may include an indicative entry, stop-loss, TP1 at 1R, and TP2 at 2R. The initial fallback stop distance is 1.5 ATR; a valid structure-based stop may be supplied instead. These are provisional research parameters to be backtested. Signals are informational only: the system does not submit or execute orders.
+The pipeline currently uses 4h for context, 1h for confirmation, 15m for setup, and 5m for confirmation. It derives trend, momentum, volatility, volume/liquidity, structure, and multi-timeframe votes from closed candles. Missing indicator history or absent structure confirmation remains unavailable and forces WAIT where required. A qualified signal may include an indicative entry, stop-loss, TP1 at 1R, and TP2 at 2R. The initial fallback stop distance is 1.5 ATR; a valid structure-based stop may be supplied instead. These are provisional research parameters to be backtested. Signals are informational only: the system does not submit or execute orders.
 
 ## Safety mode
 

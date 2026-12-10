@@ -175,12 +175,14 @@ def generate_signal(
         for group, vote in available.items()
     ]
 
-    def wait(reason: str) -> TradeSignal:
+    def wait(
+        reason: str, strength: SignalStrength = SignalStrength.NONE
+    ) -> TradeSignal:
         return TradeSignal(
             symbol=symbol,
             category=category,
             action=SignalAction.WAIT,
-            strength=SignalStrength.NONE,
+            strength=strength,
             buy_score=buy_score,
             sell_score=sell_score,
             data_coverage=coverage,
@@ -203,7 +205,10 @@ def generate_signal(
     score = buy_score if action == SignalAction.BUY else sell_score
     opposing_score = sell_score if action == SignalAction.BUY else buy_score
     if score < policy.minimum_signal_score:
-        return wait("WAIT: directional alignment is below the signal threshold")
+        return wait(
+            "WAIT: directional alignment is below the signal threshold",
+            strength=_strength(score, policy),
+        )
     if score <= opposing_score:
         return wait("WAIT: opposing evidence is not sufficiently separated")
     if entry_price is None or atr is None or entry_price <= 0 or atr <= 0:

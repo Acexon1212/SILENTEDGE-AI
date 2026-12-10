@@ -23,12 +23,11 @@ def test_expanding_folds_are_chronological_and_test_blocks_do_not_overlap():
     folds = chronological_walk_forward_splits(
         data, initial_train_size=4, test_size=3
     )
-    assert len(folds) == 3
+    assert len(folds) == 2
     assert folds[0].training == data[:4]
     assert folds[0].testing == data[4:7]
     assert folds[1].training == data[:7]
     assert folds[1].testing == data[7:10]
-    assert folds[2].testing == data[10:12] or folds[2].testing == ()
 
 
 def test_incomplete_final_test_block_is_omitted():

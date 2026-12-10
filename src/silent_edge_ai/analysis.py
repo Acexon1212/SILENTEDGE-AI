@@ -6,6 +6,7 @@ or submit orders.
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import asdict, dataclass
 from datetime import datetime
 
@@ -45,7 +46,7 @@ def analyze_candles(candles: list[Candle]) -> IndicatorSnapshot:
         raise ValueError("At least one closed candle is required")
 
     timestamps = [candle.timestamp for candle in candles]
-    if any(current <= previous for previous, current in zip(timestamps, timestamps[1:])):
+    if any(current <= previous for previous, current in itertools.pairwise(timestamps)):
         raise ValueError("Candles must be ordered by strictly increasing timestamps")
 
     closes = [candle.close for candle in candles]

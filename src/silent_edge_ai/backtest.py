@@ -1,0 +1,246 @@
+"""Deterministic, single-instrument historical simulation.
+
+Signals are supplied with their decision timestamp and levels. Entries occur
+only on the next available candle. Costs are explicit caller inputs; this
+module never invents broker or exchange execution conditions.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from math import isfinite
+
+from silent_edge_ai.models import Candle
+
+
+@dataclass(frozen=True)
+class BacktestSetup:
+    signal_time: object
+    direction: int
+    stop_price: float
+    target_price: float
+
+
+@dataclass(frozen=True)
+class BacktestConfig:
+    initial_equity: float
+    risk_fraction: float
+    spread_price: float
+    slippage_fraction: float
+    commission_fraction_per_side: float
+    daily_drawdown_limit: float = 0.02
+
+    def __post_init__(self) -> None:
+        values = (
+            self.initial_equity, self.risk_fraction, self.spread_price,
+            self.slippage_fraction, self.commission_fraction_per_side,
+            self.daily_drawdown_limit,
+        )
+        if not all(isfinite(value) for value in values):
+            raise ValueError("Backtest configuration values must be finite")
+        if self.initial_equity <= 0:
+            raise ValueError("initial_equity must be positive")
+        if not 0 < self.risk_fraction <= 0.01:
+            raise ValueError("risk_fraction must be in (0, 0.01]")
+        if min(self.spread_price, self.slippage_fraction, self.commission_fraction_per_side) < 0:
+            raise ValueError("Execution costs cannot be negative")
+        if not 0 < self.daily_drawdown_limit <= 1:
+            raise ValueError("daily_drawdown_limit must be in (0, 1]")
+
+
+@dataclass(frozen=True)
+class BacktestTrade:
+    direction: int
+    signal_time: object
+    entry_time: object
+    exit_time: object
+    entry_price: float
+    exit_price: float
+    stop_price: float
+    target_price: float
+    quantity: float
+    gross_pnl: float
+    costs: float
+    net_pnl: float
+    r_multiple: float
+    exit_reason: str
+
+
+@dataclass(frozen=True)
+class BacktestResult:
+    initial_equity: float
+    final_equity: float
+    trades: tuple[BacktestTrade, ...]
+    win_rate: float
+    expectancy: float
+    profit_factor: float | None
+    max_drawdown: float
+    daily_drawdown_halts: int
+
+
+def run_backtest(
+    candles: list[Candle] | tuple[Candle, ...],
+    setups: list[BacktestSetup] | tuple[BacktestSetup, ...],
+    config: BacktestConfig,
+) -> BacktestResult:
+    """Run a conservative next-candle-entry backtest for one instrument.
+
+    If stop and target are both touched in one candle, stop is assumed first.
+    An open position is closed at the final candle close. One position at a
+    time is simulated. Spread is a full quoted spread in price units.
+    """
+    if len(candles) < 2:
+        raise ValueError("At least two candles are required")
+    if any(candles[i].timestamp >= candles[i + 1].timestamp for i in range(len(candles) - 1)):
+        raise ValueError("Candles must be strictly chronological")
+    ordered_setups = sorted(setups, key=lambda setup: setup.signal_time)
+    if any(ordered_setups[i].signal_time >= ordered_setups[i + 1].signal_time for i in range(len(ordered_setups) - 1)):
+        raise ValueError("Setup timestamps must be unique and chronological")
+    if any(setup.direction not in (-1, 1) for setup in ordered_setups):
+        raise ValueError("Setup direction must be +1 or -1")
+    if any(not isfinite(value) or value <= 0 for setup in ordered_setups for value in (setup.stop_price, setup.target_price)):
+        raise ValueError("Stop and target prices must be finite and positive")
+
+    equity = config.initial_equity
+    peak_equity = equity
+    max_drawdown = 0.0
+    trades: list[BacktestTrade] = []
+    daily_halts = 0
+    blocked_dates: set[date] = set()
+    last_exit_index = -1
+
+    for setup in ordered_setups:
+        entry_index = next(
+            (i for i, candle in enumerate(candles) if candle.timestamp > setup.signal_time),
+            None,
+        )
+        if entry_index is None or entry_index <= last_exit_index:
+            continue
+        entry_candle = candles[entry_index]
+        day = entry_candle.timestamp.date()
+        if day in blocked_dates:
+            continue
+        day_start_equity = equity
+        half_spread = config.spread_price / 2
+        entry_slippage = entry_candle.open * config.slippage_fraction
+        entry = (
+            entry_candle.open + half_spread + entry_slippage
+            if setup.direction == 1
+            else entry_candle.open - half_spread - entry_slippage
+        )
+        if entry <= 0:
+            continue
+        if setup.direction == 1 and not (setup.stop_price < entry < setup.target_price):
+            continue
+        if setup.direction == -1 and not (setup.target_price < entry < setup.stop_price):
+            continue
+
+        stop_slippage = setup.stop_price * config.slippage_fraction
+        stop_exit_estimate = (
+            setup.stop_price - half_spread - stop_slippage
+            if setup.direction == 1
+            else setup.stop_price + half_spread + stop_slippage
+        )
+        stop_cost_per_unit = abs(entry - stop_exit_estimate)
+        estimated_commission_per_unit = (
+            entry + abs(stop_exit_estimate)
+        ) * config.commission_fraction_per_side
+        risk_per_unit = stop_cost_per_unit + estimated_commission_per_unit
+        if risk_per_unit <= 0:
+            continue
+        risk_budget = equity * config.risk_fraction
+        quantity = risk_budget / risk_per_unit
+        if quantity <= 0 or not isfinite(quantity):
+            continue
+
+        exit_price = None
+        exit_time = None
+        exit_reason = ""
+        exit_index = entry_index
+        for index in range(entry_index, len(candles)):
+            candle = candles[index]
+            if setup.direction == 1:
+                stop_hit = candle.low <= setup.stop_price
+                target_hit = candle.high >= setup.target_price
+            else:
+                stop_hit = candle.high >= setup.stop_price
+                target_hit = candle.low <= setup.target_price
+            if stop_hit:
+                adverse = setup.stop_price * config.slippage_fraction
+                exit_price = (
+                    setup.stop_price - half_spread - adverse
+                    if setup.direction == 1
+                    else setup.stop_price + half_spread + adverse
+                )
+                exit_reason = "STOP (pessimistic same-candle ordering)"
+            elif target_hit:
+                adverse = setup.target_price * config.slippage_fraction
+                exit_price = (
+                    setup.target_price - half_spread - adverse
+                    if setup.direction == 1
+                    else setup.target_price + half_spread + adverse
+                )
+                exit_reason = "TARGET"
+            if exit_price is not None:
+                exit_time = candle.timestamp
+                exit_index = index
+                break
+
+        if exit_price is None:
+            final_candle = candles[-1]
+            adverse = final_candle.close * config.slippage_fraction
+            exit_price = (
+                final_candle.close - half_spread - adverse
+                if setup.direction == 1
+                else final_candle.close + half_spread + adverse
+            )
+            exit_time = final_candle.timestamp
+            exit_reason = "END_OF_DATA"
+            exit_index = len(candles) - 1
+
+        gross_pnl = (exit_price - entry) * quantity * setup.direction
+        entry_commission = entry * quantity * config.commission_fraction_per_side
+        exit_commission = abs(exit_price) * quantity * config.commission_fraction_per_side
+        costs = entry_commission + exit_commission
+        net_pnl = gross_pnl - costs
+        equity += net_pnl
+        initial_risk = risk_budget
+        trades.append(BacktestTrade(
+            direction=setup.direction,
+            signal_time=setup.signal_time,
+            entry_time=entry_candle.timestamp,
+            exit_time=exit_time,
+            entry_price=entry,
+            exit_price=exit_price,
+            stop_price=setup.stop_price,
+            target_price=setup.target_price,
+            quantity=quantity,
+            gross_pnl=gross_pnl,
+            costs=costs,
+            net_pnl=net_pnl,
+            r_multiple=net_pnl / initial_risk,
+            exit_reason=exit_reason,
+        ))
+        last_exit_index = exit_index
+        peak_equity = max(peak_equity, equity)
+        if peak_equity > 0:
+            max_drawdown = max(max_drawdown, (peak_equity - equity) / peak_equity)
+        if (day_start_equity - equity) / day_start_equity >= config.daily_drawdown_limit:
+            blocked_dates.add(day)
+            daily_halts += 1
+
+    wins = sum(trade.net_pnl > 0 for trade in trades)
+    gross_profit = sum(trade.net_pnl for trade in trades if trade.net_pnl > 0)
+    gross_loss = -sum(trade.net_pnl for trade in trades if trade.net_pnl < 0)
+    profit_factor = gross_profit / gross_loss if gross_loss > 0 else None
+    expectancy = sum(trade.r_multiple for trade in trades) / len(trades) if trades else 0.0
+    return BacktestResult(
+        initial_equity=config.initial_equity,
+        final_equity=equity,
+        trades=tuple(trades),
+        win_rate=wins / len(trades) if trades else 0.0,
+        expectancy=expectancy,
+        profit_factor=profit_factor,
+        max_drawdown=max_drawdown,
+        daily_drawdown_halts=daily_halts,
+    )

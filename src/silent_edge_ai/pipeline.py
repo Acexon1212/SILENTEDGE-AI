@@ -40,7 +40,6 @@ from silent_edge_ai.signals import (
 )
 from silent_edge_ai.structure import StructureAnalysis, analyze_market_structure
 
-
 REQUIRED_TIMEFRAMES = ("4h", "1h", "15m", "5m")
 
 

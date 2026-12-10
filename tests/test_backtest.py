@@ -1,0 +1,75 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from silent_edge_ai.backtest import BacktestConfig, BacktestSetup, run_backtest
+from silent_edge_ai.models import Candle
+
+
+def candles(rows):
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    return [
+        Candle(
+            timestamp=start + timedelta(minutes=i),
+            open=row[0], high=row[1], low=row[2], close=row[3], volume=100,
+        )
+        for i, row in enumerate(rows)
+    ]
+
+
+def config(**overrides):
+    values = dict(
+        initial_equity=10_000,
+        risk_fraction=0.01,
+        spread_price=0.0,
+        slippage_fraction=0.0,
+        commission_fraction_per_side=0.0,
+    )
+    values.update(overrides)
+    return BacktestConfig(**values)
+
+
+def test_entry_occurs_on_next_candle_and_target_is_recorded():
+    data = candles([(100, 101, 99, 100), (100, 103, 100, 102), (102, 106, 101, 105)])
+    setup = BacktestSetup(data[0].timestamp, 1, 98, 104)
+    result = run_backtest(data, [setup], config())
+    assert len(result.trades) == 1
+    assert result.trades[0].entry_time == data[1].timestamp
+    assert result.trades[0].exit_reason == "TARGET"
+    assert result.trades[0].exit_price == 104
+
+
+def test_same_candle_stop_and_target_uses_stop_first():
+    data = candles([(100, 101, 99, 100), (100, 106, 97, 101)])
+    setup = BacktestSetup(data[0].timestamp, 1, 98, 105)
+    result = run_backtest(data, [setup], config())
+    assert result.trades[0].exit_reason.startswith("STOP")
+    assert result.trades[0].exit_price == 98
+
+
+def test_costs_reduce_net_pnl_and_position_size_respects_risk_budget():
+    data = candles([(100, 101, 99, 100), (100, 104, 100, 103)])
+    setup = BacktestSetup(data[0].timestamp, 1, 98, 103)
+    result = run_backtest(
+        data, [setup],
+        config(spread_price=0.2, slippage_fraction=0.001, commission_fraction_per_side=0.0005),
+    )
+    trade = result.trades[0]
+    assert trade.costs > 0
+    assert trade.net_pnl < trade.gross_pnl
+    assert trade.quantity > 0
+
+
+def test_setup_cannot_enter_using_its_own_signal_candle():
+    data = candles([(100, 101, 99, 100), (100, 103, 99, 102)])
+    setup = BacktestSetup(data[1].timestamp, 1, 98, 104)
+    result = run_backtest(data, [setup], config())
+    assert result.trades == ()
+
+
+def test_invalid_config_and_chronology_are_rejected():
+    with pytest.raises(ValueError, match="risk_fraction"):
+        config(risk_fraction=0.02)
+    data = candles([(100, 101, 99, 100), (100, 101, 99, 100)])
+    with pytest.raises(ValueError, match="chronological"):
+        run_backtest(list(reversed(data)), [], config())

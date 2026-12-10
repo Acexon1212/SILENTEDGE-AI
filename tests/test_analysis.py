@@ -9,7 +9,7 @@ from silent_edge_ai.models import Candle
 
 
 def make_candles(count: int, close_fn=None):
-    start = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    start = datetime(2025, 1, 1, tzinfo=UTC)
     result = []
     for index in range(count):
         close = close_fn(index) if close_fn else 100.0 + index

@@ -5,8 +5,9 @@ after a close beyond its measured boundary; otherwise it remains informational.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
 
 from silent_edge_ai.models import Candle
 from silent_edge_ai.structure import StructureAnalysis, analyze_market_structure
@@ -16,7 +17,7 @@ from silent_edge_ai.structure import StructureAnalysis, analyze_market_structure
 class ChartPattern:
     name: str
     direction: int
-    confirmed_at: object
+    confirmed_at: datetime
     boundary: float
 
 
@@ -58,7 +59,7 @@ def detect_chart_patterns(
         if high_b.pivot_index > high_a.pivot_index and low_b.pivot_index > low_a.pivot_index:
             contracting = high_b.price < high_a.price and low_b.price > low_a.price
             if contracting and last.close > high_b.price:
-                found.append(ChartPattern("SYMMETRICAL_TRIANGLE_BREAKOUT", 1, last.timestamp, high_b.price))
+                found.append(\n                    ChartPattern(\n                        "SYMMETRICAL_TRIANGLE_BREAKOUT", 1, last.timestamp, high_b.price\n                    )\n                )
             elif contracting and last.close < low_b.price:
-                found.append(ChartPattern("SYMMETRICAL_TRIANGLE_BREAKDOWN", -1, last.timestamp, low_b.price))
+                found.append(\n                    ChartPattern(\n                        "SYMMETRICAL_TRIANGLE_BREAKDOWN", -1, last.timestamp, low_b.price\n                    )\n                )
     return tuple(found)

@@ -39,24 +39,32 @@ def detect_candlestick_patterns(
             previous = candles[i - 1]
             prev_body_low, prev_body_high = sorted((previous.open, previous.close))
             body_low, body_high = sorted((candle.open, candle.close))
-            if previous.close < previous.open and candle.close > candle.open:
-                if body_low <= prev_body_low and body_high >= prev_body_high:
-                    patterns.append(CandlePattern("BULLISH_ENGULFING", 1, i, candle.timestamp))
-            if previous.close > previous.open and candle.close < candle.open:
-                if body_low <= prev_body_low and body_high >= prev_body_high:
-                    patterns.append(CandlePattern("BEARISH_ENGULFING", -1, i, candle.timestamp))
+            if (
+                previous.close < previous.open and candle.close > candle.open
+                and body_low <= prev_body_low and body_high >= prev_body_high
+            ):
+                patterns.append(CandlePattern("BULLISH_ENGULFING", 1, i, candle.timestamp))
+            if (
+                previous.close > previous.open and candle.close < candle.open
+                and body_low <= prev_body_low and body_high >= prev_body_high
+            ):
+                patterns.append(CandlePattern("BEARISH_ENGULFING", -1, i, candle.timestamp))
         if i >= 2:
             first, middle = candles[i - 2], candles[i - 1]
             middle_body = abs(middle.close - middle.open)
             first_body = abs(first.close - first.open)
-            if first.close < first.open and candle.close > candle.open:
-                if first_body > 0 and middle_body <= first_body * 0.4:
-                    if candle.close >= (first.open + first.close) / 2:
-                        patterns.append(CandlePattern("MORNING_STAR", 1, i, candle.timestamp))
-            if first.close > first.open and candle.close < candle.open:
-                if first_body > 0 and middle_body <= first_body * 0.4:
-                    if candle.close <= (first.open + first.close) / 2:
-                        patterns.append(CandlePattern("EVENING_STAR", -1, i, candle.timestamp))
+            if (
+                first.close < first.open and candle.close > candle.open
+                and first_body > 0 and middle_body <= first_body * 0.4
+                and candle.close >= (first.open + first.close) / 2
+            ):
+                patterns.append(CandlePattern("MORNING_STAR", 1, i, candle.timestamp))
+            if (
+                first.close > first.open and candle.close < candle.open
+                and first_body > 0 and middle_body <= first_body * 0.4
+                and candle.close <= (first.open + first.close) / 2
+            ):
+                patterns.append(CandlePattern("EVENING_STAR", -1, i, candle.timestamp))
         if i >= 2:
             trio = candles[i - 2:i + 1]
             if all(c.close > c.open for c in trio) and all(

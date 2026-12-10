@@ -10,7 +10,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from silent_edge_ai.candlestick_patterns import detect_candlestick_patterns
-from silent_edge_ai.candlestick_patterns import detect_candlestick_patterns
 from silent_edge_ai.indicator_profiles import get_indicator_profile
 from silent_edge_ai.indicators import (
     atr,
@@ -31,7 +30,6 @@ from silent_edge_ai.signals import (
     TradeSignal,
     generate_signal,
 )
-from silent_edge_ai.sessions import session_context
 from silent_edge_ai.sessions import session_context
 from silent_edge_ai.structure import StructureAnalysis, analyze_market_structure
 

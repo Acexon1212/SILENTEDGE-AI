@@ -5,12 +5,13 @@ research-only signal. It never places orders or fetches data itself.
 """
 from __future__ import annotations
 
+import itertools
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Mapping, Sequence
 
 from silent_edge_ai.indicator_profiles import get_indicator_profile
+from silent_edge_ai.indicators import atr as calculate_atr
 from silent_edge_ai.indicators import (
-    atr as calculate_atr,
     average_range,
     bollinger_bands,
     ema,
@@ -65,7 +66,7 @@ class MarketAnalysis:
 def _validate_series(candles: Sequence[Candle], timeframe: str) -> None:
     if not candles:
         raise ValueError(f"{timeframe} requires at least one closed candle")
-    for previous, current in zip(candles, candles[1:]):
+    for previous, current in itertools.pairwise(candles):
         if current.timestamp <= previous.timestamp:
             raise ValueError(f"{timeframe} candles must be strictly chronological")
 
@@ -78,7 +79,7 @@ def _direction(
     if any(value is None for value in values):
         return None
     numeric = [value for value in values if value is not None]
-    if all(left > right for left, right in zip(numeric, numeric[1:])):
+    if all(left > right for left, right in itertools.pairwise(numeric)):
         return 1
     if all(left < right for left, right in zip(numeric, numeric[1:])):
         return -1

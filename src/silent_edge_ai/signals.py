@@ -34,17 +34,19 @@ class EvidenceGroup(str, Enum):
     MULTI_TIMEFRAME = "multi_timeframe"
     SESSION = "session"
     CANDLESTICK = "candlestick"
+    CHART_PATTERN = "chart_pattern"
 
 
 DEFAULT_WEIGHTS = MappingProxyType({
-    EvidenceGroup.TREND: 20,
-    EvidenceGroup.MOMENTUM: 10,
+    EvidenceGroup.TREND: 18,
+    EvidenceGroup.MOMENTUM: 9,
     EvidenceGroup.VOLATILITY: 5,
-    EvidenceGroup.VOLUME_LIQUIDITY: 10,
-    EvidenceGroup.MARKET_STRUCTURE: 15,
-    EvidenceGroup.MULTI_TIMEFRAME: 15,
+    EvidenceGroup.VOLUME_LIQUIDITY: 9,
+    EvidenceGroup.MARKET_STRUCTURE: 14,
+    EvidenceGroup.MULTI_TIMEFRAME: 14,
     EvidenceGroup.SESSION: 10,
-    EvidenceGroup.CANDLESTICK: 15,
+    EvidenceGroup.CANDLESTICK: 11,
+    EvidenceGroup.CHART_PATTERN: 10,
 })
 
 REQUIRED_GROUPS = frozenset({

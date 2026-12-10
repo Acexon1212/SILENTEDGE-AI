@@ -11,10 +11,11 @@ The repository contains an initial Python foundation:
 - EMA, RSI, Bollinger Bands, and candle-to-indicator analysis
 - initial research instrument registry for crypto, forex, metals, and indices
 - separate indicator parameter profiles for each market category
+- weighted BUY/SELL/WAIT signal scoring with evidence coverage checks and proposed entry, stop-loss, TP1, and TP2 levels
 - conservative position-sizing helper, daily drawdown check, and paper-order validation
 - starter automated tests (written; execution/CI verification is still pending)
 
-This is a foundation, not a finished trading system. It does not yet contain a complete indicator suite, all-market data coverage, a complete backtester, AI decision agent, dashboard, or broker connection.
+This is a foundation, not a finished trading system. It does not yet contain the complete indicator suite, evidence-to-vote adapters for every indicator, all-market data coverage, a complete backtester, AI decision agent, dashboard, or broker connection.
 
 ## Initial research instruments
 
@@ -36,6 +37,12 @@ Spreads, contract sizes, leverage, commissions, slippage, swaps/funding, and exa
 - Structure: BOS; CHoCH; Fair Value Gaps; order blocks; displacement candles; support/resistance
 
 These are research features, not standalone trade instructions. Volume availability and meaning vary across markets and providers.
+
+## Signal policy
+
+The signal engine combines six evidence groups using fixed weights: trend 25, momentum 15, volatility 10, volume/liquidity 10, market structure 20, and multi-timeframe confirmation 20. A score of 60–69 is WATCH only; 70–79 is QUALIFIED; 80–89 STRONG; 90–99 VERY STRONG; and 100 FULL ALIGNMENT. The default minimum for a BUY/SELL research signal is 70/100. Missing evidence does not increase a score, required groups must be present, and minimum data coverage is enforced. The score is an alignment index, not a probability of profit.
+
+A qualified signal may include an indicative entry, stop-loss, TP1 at 1R, and TP2 at 2R. The initial fallback stop distance is 1.5 ATR; a valid structure-based stop may be supplied instead. These are provisional research parameters to be backtested. Signals are informational only: the system does not submit or execute orders.
 
 ## Safety mode
 

@@ -40,7 +40,7 @@ def test_pipeline_derives_votes_from_closed_candles_and_waits_without_structure(
     assert result.votes[EvidenceGroup.MULTI_TIMEFRAME] == 1
     assert result.votes[EvidenceGroup.MOMENTUM] == 0  # RSI is exhausted above the bullish band
     assert result.votes[EvidenceGroup.VOLATILITY] == 0
-    assert result.votes[EvidenceGroup.VOLUME_LIQUIDITY] == 0
+    assert result.votes[EvidenceGroup.VOLUME_LIQUIDITY] == 1  # relative volume confirms price above VWAP
     # No confirmed BOS/CHoCH + 5m displacement pair means no structure vote.
     assert result.votes[EvidenceGroup.MARKET_STRUCTURE] is None
     assert result.signal.action is SignalAction.WAIT

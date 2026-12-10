@@ -10,6 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from silent_edge_ai.candlestick_patterns import detect_candlestick_patterns
+from silent_edge_ai.candlestick_patterns import detect_candlestick_patterns
 from silent_edge_ai.indicator_profiles import get_indicator_profile
 from silent_edge_ai.indicators import (
     atr,
@@ -30,6 +31,7 @@ from silent_edge_ai.signals import (
     TradeSignal,
     generate_signal,
 )
+from silent_edge_ai.sessions import session_context
 from silent_edge_ai.sessions import session_context
 from silent_edge_ai.structure import StructureAnalysis, analyze_market_structure
 
@@ -63,6 +65,8 @@ class MarketAnalysis:
     structure_15m: StructureAnalysis
     structure_5m: StructureAnalysis
     signal: TradeSignal
+    active_sessions: tuple[str, ...]
+    latest_candlestick_patterns: tuple[str, ...]
 
 
 def _validate_series(candles: Sequence[Candle], timeframe: str) -> None:
@@ -247,6 +251,37 @@ def analyze_market(
         confirmation_sign = 1 if confirmation_direction == "BULLISH" else -1
         structure_vote = setup_sign if setup_sign == confirmation_sign else 0
 
+    five_minute_candles = list(candles_by_timeframe["5m"])
+    session_rows = session_context(
+        [c.timestamp for c in five_minute_candles],
+        [c.high for c in five_minute_candles],
+        [c.low for c in five_minute_candles],
+    )
+    latest_session = session_rows[-1]
+    detected_patterns = detect_candlestick_patterns(five_minute_candles)
+    recent_patterns = [
+        pattern for pattern in detected_patterns
+        if pattern.index == len(five_minute_candles) - 1
+    ]
+    pattern_directions = [pattern.direction for pattern in recent_patterns]
+    candlestick_vote = (
+        1 if pattern_directions and all(value == 1 for value in pattern_directions)
+        else -1 if pattern_directions and all(value == -1 for value in pattern_directions)
+        else 0 if pattern_directions else None
+    )
+    overlap = latest_session.london_new_york_overlap
+    if (
+        not overlap or latest_session.asian_range_high is None
+        or latest_session.asian_range_low is None
+    ):
+        session_vote = None
+    elif five_minute.latest_close > latest_session.asian_range_high:
+        session_vote = 1
+    elif five_minute.latest_close < latest_session.asian_range_low:
+        session_vote = -1
+    else:
+        session_vote = 0
+
     votes = {
         EvidenceGroup.TREND: trend_vote,
         EvidenceGroup.MOMENTUM: momentum_vote,
@@ -254,6 +289,8 @@ def analyze_market(
         EvidenceGroup.VOLUME_LIQUIDITY: volume_vote,
         EvidenceGroup.MARKET_STRUCTURE: structure_vote,
         EvidenceGroup.MULTI_TIMEFRAME: mtf_vote,
+        EvidenceGroup.SESSION: session_vote,
+        EvidenceGroup.CANDLESTICK: candlestick_vote,
     }
 
     entry = five_minute.latest_close
@@ -293,4 +330,6 @@ def analyze_market(
         structure_15m=structure_15m,
         structure_5m=structure_5m,
         signal=signal,
+        active_sessions=latest_session.active_sessions,
+        latest_candlestick_patterns=tuple(pattern.name for pattern in recent_patterns),
     )

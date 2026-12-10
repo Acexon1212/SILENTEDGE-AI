@@ -12,7 +12,6 @@ from datetime import UTC
 
 from silent_edge_ai.candlestick_patterns import detect_candlestick_patterns
 from silent_edge_ai.chart_patterns import detect_chart_patterns
-from silent_edge_ai.indicator_profiles import get_indicator_profile
 from silent_edge_ai.indicators import (
     atr,
     average_range,
@@ -25,6 +24,7 @@ from silent_edge_ai.indicators import (
     session_vwap,
     stochastic_rsi,
 )
+from silent_edge_ai.indicator_profiles import get_indicator_profile
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.liquidity_intelligence import (
     LiquidityIntelligence,

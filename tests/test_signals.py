@@ -1,12 +1,10 @@
 """Tests for weighted, non-executing signal generation."""
 
-import pytest
 
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.signals import (
     DEFAULT_WEIGHTS,
     SignalAction,
-    SignalConfig,
     SignalStrength,
     generate_signal,
 )

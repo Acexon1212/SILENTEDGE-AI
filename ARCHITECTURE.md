@@ -32,6 +32,7 @@ Indicator parameters are research defaults, not entry rules. Each market categor
 - config.py: paper-mode and risk configuration.
 - instruments.py: initial market registry and provider-specific execution metadata.
 - indicator_profiles.py: independent feature parameter profiles by market category.
+- signals.py: weighted BUY/SELL/WAIT alignment scoring and proposed risk levels; no order execution.
 - models.py: validated market candles and analysis data structures.
 - market_data.py: read-only public Kraken OHLC adapter.
 - indicators.py and analysis.py: deterministic technical indicators and snapshots.
@@ -42,10 +43,14 @@ Indicator parameters are research defaults, not entry rules. Each market categor
 1. Data adapters: Kraken first for supported crypto pairs; add forex, metals, and indices providers only after validating coverage, terms, limits, symbol mapping, and timestamps.
 2. Normalization: common OHLCV format, UTC timestamps, duplicate/out-of-order detection, missing-candle checks, and stale-data detection.
 3. Analysis: trend, momentum, volatility, volume, liquidity, and market-structure features.
-4. Multi-timeframe decision layer: 4H context, 1H confirmation, 15M setup, 5M confirmation. Conflicts or insufficient data produce WAIT.
-5. Backtesting: instrument-specific fees, spread, contract multiplier, slippage, funding/swap where relevant, no look-ahead bias, walk-forward and out-of-sample evaluation.
-6. Paper execution: simulated fills, balances, positions, and an auditable journal.
-7. Research assistant: produces explanations and experiment proposals; all proposals require tests and explicit approval.
+4. Evidence scoring: trend (25), momentum (15), volatility (10), volume/liquidity (10), market structure (20), and multi-timeframe confirmation (20). A 60–69 score is WATCH; 70+ may produce a research BUY/SELL signal only when required evidence and coverage checks pass. The score is an alignment index, not a win probability.
+5. Multi-timeframe decision layer: 4H context, 1H confirmation, 15M setup, 5M confirmation. Conflicts or insufficient data produce WAIT.
+6. Backtesting: instrument-specific fees, spread, contract multiplier, slippage, funding/swap where relevant, no look-ahead bias, walk-forward and out-of-sample evaluation.
+7. Paper execution: simulated fills, balances, positions, and an auditable journal.
+8. Research assistant: produces explanations and experiment proposals; all proposals require tests and explicit approval.
+
+## Signal risk levels
+A proposed signal uses a structure-based stop when a valid one is supplied; otherwise its initial fallback stop is 1.5 ATR from entry. TP1 is initially 1R and TP2 2R. These are unvalidated research defaults. Signal generation is separate from execution and never places an order.
 
 ## Initial risk defaults
 - Maximum planned risk per trade: 1% of paper equity.

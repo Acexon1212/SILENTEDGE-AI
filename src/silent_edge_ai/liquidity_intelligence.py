@@ -137,10 +137,21 @@ def analyze_liquidity_intelligence(
     )
 
     rr = None
-    if magnet is not None and atr_value is not None and atr_value > 0:
+    dominant_direction = (
+        1 if directions.count(1) > directions.count(-1)
+        else -1 if directions.count(-1) > directions.count(1)
+        else None
+    )
+    directional_target = (
+        min(above) if dominant_direction == 1 and above
+        else max(below) if dominant_direction == -1 and below
+        else None
+    )
+    if directional_target is not None and atr_value is not None and atr_value > 0:
         stop_distance = 1.5 * atr_value
-        reward = abs(magnet - latest.close)
+        reward = abs(directional_target - latest.close)
         rr = reward / stop_distance if stop_distance > 0 else None
+    rr_qualified = rr >= 4.0 if rr is not None else None
 
     directional_votes = []
     if latest_sweep is not None:
@@ -154,10 +165,17 @@ def analyze_liquidity_intelligence(
             1 if directions.count(1) > directions.count(-1) else -1
         )
     vote_sum = sum(directional_votes)
-    vote = (
+    raw_vote = (
         1 if vote_sum > 0 and len(directional_votes) >= 2
         else -1 if vote_sum < 0 and len(directional_votes) >= 2
         else 0 if directional_votes and vote_sum == 0
+        else None
+    )
+    # The asymmetric setup filter requires at least 4R to a directional
+    # liquidity target; unavailable targets remain unavailable, not a pass.
+    vote = (
+        raw_vote if rr_qualified is True
+        else 0 if raw_vote is not None and rr_qualified is False
         else None
     )
 
@@ -166,5 +184,5 @@ def analyze_liquidity_intelligence(
     return LiquidityIntelligence(
         panic, absorption, magnet, magnet_direction,
         inducement_level, inducement_direction, session_trap,
-        displacement, mtf, rr, vote,
+        displacement, mtf, rr, rr_qualified, vote,
     )

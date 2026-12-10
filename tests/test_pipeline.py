@@ -1,0 +1,81 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from silent_edge_ai.instruments import MarketCategory
+from silent_edge_ai.models import Candle
+from silent_edge_ai.pipeline import analyze_market
+from silent_edge_ai.signals import EvidenceGroup, SignalAction
+
+
+def make_candles(count=220, *, rising=True):
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    candles = []
+    for index in range(count):
+        base = 100 + index * (0.2 if rising else -0.2)
+        close = base + (0.05 if rising else -0.05)
+        candles.append(Candle(
+            timestamp=start + timedelta(minutes=index),
+            open=base,
+            high=max(base, close) + 0.5,
+            low=min(base, close) - 0.5,
+            close=close,
+            volume=100 + index,
+        ))
+    return candles
+
+
+def market_data():
+    return {timeframe: make_candles() for timeframe in ("4h", "1h", "15m", "5m")}
+
+
+def test_pipeline_derives_votes_from_closed_candles_and_waits_without_structure():
+    result = analyze_market(
+        symbol="BTC/USD",
+        category=MarketCategory.CRYPTO,
+        candles_by_timeframe=market_data(),
+    )
+
+    assert result.votes[EvidenceGroup.TREND] == 1
+    assert result.votes[EvidenceGroup.MULTI_TIMEFRAME] == 1
+    assert result.votes[EvidenceGroup.MOMENTUM] == 1
+    assert result.votes[EvidenceGroup.VOLATILITY] == 0
+    assert result.votes[EvidenceGroup.VOLUME_LIQUIDITY] == 0
+    # No confirmed BOS/CHoCH + 5m displacement pair means no structure vote.
+    assert result.votes[EvidenceGroup.MARKET_STRUCTURE] is None
+    assert result.signal.action is SignalAction.WAIT
+    assert result.signal.entry is None
+
+
+def test_pipeline_rejects_missing_timeframe():
+    data = market_data()
+    del data["5m"]
+    with pytest.raises(ValueError, match="Missing timeframes"):
+        analyze_market(
+            symbol="BTC/USD",
+            category=MarketCategory.CRYPTO,
+            candles_by_timeframe=data,
+        )
+
+
+def test_pipeline_rejects_non_chronological_timeframe():
+    data = market_data()
+    data["1h"] = list(reversed(data["1h"]))
+    with pytest.raises(ValueError, match="strictly chronological"):
+        analyze_market(
+            symbol="BTC/USD",
+            category=MarketCategory.CRYPTO,
+            candles_by_timeframe=data,
+        )
+
+
+def test_pipeline_keeps_insufficient_history_unavailable():
+    data = {timeframe: make_candles(30) for timeframe in ("4h", "1h", "15m", "5m")}
+    result = analyze_market(
+        symbol="BTC/USD",
+        category=MarketCategory.CRYPTO,
+        candles_by_timeframe=data,
+    )
+    assert result.votes[EvidenceGroup.TREND] is None
+    assert result.votes[EvidenceGroup.MULTI_TIMEFRAME] is None
+    assert result.signal.action is SignalAction.WAIT

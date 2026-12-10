@@ -9,7 +9,7 @@ from silent_edge_ai.signals import EvidenceGroup, SignalAction
 
 
 def make_candles(count=220, *, rising=True):
-    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, tzinfo=UTC)
     candles = []
     for index in range(count):
         base = 100 + index * (0.2 if rising else -0.2)

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from urllib.error import URLError
 from urllib.request import Request, urlopen
@@ -115,4 +115,4 @@ class KrakenPublicDataClient:
         """Return the latest candle timestamp, or None for an empty response."""
         if not candles:
             return None
-        return max(candle.timestamp for candle in candles).astimezone(timezone.utc)
+        return max(candle.timestamp for candle in candles).astimezone(UTC)

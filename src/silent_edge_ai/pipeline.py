@@ -1,0 +1,293 @@
+"""End-to-end, closed-candle analysis pipeline for paper research.
+
+The pipeline converts market candles into explicit evidence votes and a
+research-only signal. It never places orders or fetches data itself.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Mapping, Sequence
+
+from silent_edge_ai.indicator_profiles import get_indicator_profile
+from silent_edge_ai.indicators import (
+    atr as calculate_atr,
+    average_range,
+    bollinger_bands,
+    ema,
+    macd,
+    rate_of_change,
+    relative_volume,
+    rsi,
+    stochastic_rsi,
+)
+from silent_edge_ai.instruments import MarketCategory
+from silent_edge_ai.models import Candle
+from silent_edge_ai.signals import (
+    EvidenceGroup,
+    SignalConfig,
+    TradeSignal,
+    generate_signal,
+)
+from silent_edge_ai.structure import StructureAnalysis, analyze_market_structure
+
+
+REQUIRED_TIMEFRAMES = ("4h", "1h", "15m", "5m")
+
+
+@dataclass(frozen=True)
+class TimeframeEvidence:
+    timeframe: str
+    latest_close: float
+    ema_20: float | None
+    ema_50: float | None
+    ema_200: float | None
+    rsi: float | None
+    macd_histogram: float | None
+    roc: float | None
+    atr: float | None
+    average_range: float | None
+    bollinger_width: float | None
+    relative_volume: float | None
+    direction: int | None
+
+
+@dataclass(frozen=True)
+class MarketAnalysis:
+    symbol: str
+    category: MarketCategory
+    timeframes: Mapping[str, TimeframeEvidence]
+    votes: Mapping[EvidenceGroup, int | None]
+    structure_15m: StructureAnalysis
+    structure_5m: StructureAnalysis
+    signal: TradeSignal
+
+
+def _validate_series(candles: Sequence[Candle], timeframe: str) -> None:
+    if not candles:
+        raise ValueError(f"{timeframe} requires at least one closed candle")
+    for previous, current in zip(candles, candles[1:]):
+        if current.timestamp <= previous.timestamp:
+            raise ValueError(f"{timeframe} candles must be strictly chronological")
+
+
+def _direction(
+    candles: Sequence[Candle], periods: tuple[int, ...]
+) -> int | None:
+    closes = [candle.close for candle in candles]
+    values = [ema(closes, period)[-1] for period in periods]
+    if any(value is None for value in values):
+        return None
+    numeric = [value for value in values if value is not None]
+    if all(left > right for left, right in zip(numeric, numeric[1:])):
+        return 1
+    if all(left < right for left, right in zip(numeric, numeric[1:])):
+        return -1
+    return 0
+
+
+def _timeframe_evidence(
+    timeframe: str, candles: Sequence[Candle], profile
+) -> TimeframeEvidence:
+    closes = [c.close for c in candles]
+    highs = [c.high for c in candles]
+    lows = [c.low for c in candles]
+    volumes = [c.volume for c in candles]
+    ema20_period, ema50_period, ema200_period = profile.ema_periods
+    ema20 = ema(closes, ema20_period)[-1]
+    ema50 = ema(closes, ema50_period)[-1]
+    ema200 = ema(closes, ema200_period)[-1]
+    rsi_value = rsi(closes, profile.rsi_period)[-1]
+    macd_line, macd_signal, macd_hist = macd(
+        closes, profile.macd_fast, profile.macd_slow, profile.macd_signal
+    )
+    roc_value = rate_of_change(closes, profile.roc_period)[-1]
+    atr_value = calculate_atr(
+        highs, lows, closes, profile.atr_period
+    )[-1]
+    range_value = average_range(
+        highs, lows, profile.average_range_period
+    )[-1]
+    bands = bollinger_bands(
+        closes, profile.bollinger_period, profile.bollinger_deviations
+    )[-1]
+    volume_ratio = relative_volume(
+        volumes, profile.relative_volume_period
+    )[-1]
+    stoch_k, stoch_d = stochastic_rsi(
+        closes, profile.stoch_rsi_period,
+        profile.stoch_rsi_k, profile.stoch_rsi_d,
+    )
+    # Calculate Stoch RSI as part of the configured evidence set. It is
+    # intentionally not allowed to override trend or structure by itself.
+    _ = stoch_k[-1], stoch_d[-1], macd_line[-1], macd_signal[-1]
+    width = None
+    if bands is not None and bands[1] != 0:
+        width = (bands[2] - bands[0]) / abs(bands[1])
+    direction_periods = (
+        profile.ema_periods if timeframe in ("4h", "1h")
+        else profile.ema_periods[:2]
+    )
+    return TimeframeEvidence(
+        timeframe=timeframe,
+        latest_close=closes[-1],
+        ema_20=ema20,
+        ema_50=ema50,
+        ema_200=ema200,
+        rsi=rsi_value,
+        macd_histogram=macd_hist[-1],
+        roc=roc_value,
+        atr=atr_value,
+        average_range=range_value,
+        bollinger_width=width,
+        relative_volume=volume_ratio,
+        direction=_direction(candles, direction_periods),
+    )
+
+
+def _momentum_vote(evidence: TimeframeEvidence) -> int | None:
+    values = (evidence.macd_histogram, evidence.rsi, evidence.roc)
+    if any(value is None for value in values):
+        return None
+    macd_histogram, rsi_value, roc_value = values
+    votes = (
+        1 if macd_histogram > 0 else -1 if macd_histogram < 0 else 0,
+        1 if rsi_value > 50 else -1 if rsi_value < 50 else 0,
+        1 if roc_value > 0 else -1 if roc_value < 0 else 0,
+    )
+    total = sum(votes)
+    return 1 if total > 0 else -1 if total < 0 else 0
+
+
+def _latest_directional_event(
+    structure: StructureAnalysis, kinds: set[str]
+) -> str | None:
+    events = [event for event in structure.events if event.kind in kinds]
+    return events[-1].direction if events else None
+
+
+def analyze_market(
+    *,
+    symbol: str,
+    category: MarketCategory,
+    candles_by_timeframe: Mapping[str, Sequence[Candle]],
+    signal_config: SignalConfig | None = None,
+) -> MarketAnalysis:
+    """Analyze 4h/1h context and 15m/5m setup using closed candles only.
+
+    Required roles: 4h context, 1h confirmation, 15m setup, 5m confirmation.
+    All four series must be supplied in chronological order. Insufficient
+    indicator history remains unavailable and forces WAIT through coverage
+    and required-evidence checks.
+    """
+    if not symbol.strip():
+        raise ValueError("symbol is required")
+    missing = set(REQUIRED_TIMEFRAMES) - set(candles_by_timeframe)
+    if missing:
+        raise ValueError("Missing timeframes: " + ", ".join(sorted(missing)))
+    for timeframe in REQUIRED_TIMEFRAMES:
+        _validate_series(candles_by_timeframe[timeframe], timeframe)
+
+    profile = get_indicator_profile(category)
+    evidence = {
+        timeframe: _timeframe_evidence(
+            timeframe, candles_by_timeframe[timeframe], profile
+        )
+        for timeframe in REQUIRED_TIMEFRAMES
+    }
+
+    context_directions = (evidence["4h"].direction, evidence["1h"].direction)
+    if any(value is None for value in context_directions):
+        trend_vote = None
+    elif context_directions[0] == context_directions[1]:
+        trend_vote = context_directions[0]
+    else:
+        trend_vote = 0
+
+    all_directions = [evidence[key].direction for key in REQUIRED_TIMEFRAMES]
+    if any(value is None for value in all_directions):
+        mtf_vote = None
+    elif all(value == all_directions[0] for value in all_directions):
+        mtf_vote = all_directions[0]
+    else:
+        mtf_vote = 0
+
+    momentum_vote = _momentum_vote(evidence["15m"])
+    five_minute = evidence["5m"]
+    volatility_vote = (
+        0 if all(value is not None for value in (
+            five_minute.atr, five_minute.average_range,
+            five_minute.bollinger_width,
+        )) else None
+    )
+    volume_vote = (
+        0 if five_minute.relative_volume is not None else None
+    )
+
+    structure_15m = analyze_market_structure(
+        list(candles_by_timeframe["15m"]),
+        atr_period=profile.atr_period,
+    )
+    structure_5m = analyze_market_structure(
+        list(candles_by_timeframe["5m"]),
+        atr_period=profile.atr_period,
+    )
+    setup_direction = _latest_directional_event(
+        structure_15m, {"BOS", "CHOCH", "LIQUIDITY_SWEEP"}
+    )
+    confirmation_direction = _latest_directional_event(
+        structure_5m, {"DISPLACEMENT"}
+    )
+    if setup_direction is None or confirmation_direction is None:
+        structure_vote = None
+    else:
+        setup_sign = 1 if setup_direction == "BULLISH" else -1
+        confirmation_sign = 1 if confirmation_direction == "BULLISH" else -1
+        structure_vote = setup_sign if setup_sign == confirmation_sign else 0
+
+    votes = {
+        EvidenceGroup.TREND: trend_vote,
+        EvidenceGroup.MOMENTUM: momentum_vote,
+        EvidenceGroup.VOLATILITY: volatility_vote,
+        EvidenceGroup.VOLUME_LIQUIDITY: volume_vote,
+        EvidenceGroup.MARKET_STRUCTURE: structure_vote,
+        EvidenceGroup.MULTI_TIMEFRAME: mtf_vote,
+    }
+
+    entry = five_minute.latest_close
+    atr_value = five_minute.atr
+    structure_stop = None
+    if structure_vote == 1:
+        lows = [
+            swing.price for swing in structure_15m.swings
+            if swing.kind == "LOW" and swing.confirmed_time <=
+            candles_by_timeframe["15m"][-1].timestamp
+        ]
+        valid_lows = [price for price in lows if price < entry]
+        structure_stop = max(valid_lows) if valid_lows else None
+    elif structure_vote == -1:
+        highs = [
+            swing.price for swing in structure_15m.swings
+            if swing.kind == "HIGH" and swing.confirmed_time <=
+            candles_by_timeframe["15m"][-1].timestamp
+        ]
+        valid_highs = [price for price in highs if price > entry]
+        structure_stop = min(valid_highs) if valid_highs else None
+
+    signal = generate_signal(
+        symbol=symbol,
+        category=category,
+        votes=votes,
+        entry_price=entry,
+        atr=atr_value,
+        structure_stop=structure_stop,
+        config=signal_config,
+    )
+    return MarketAnalysis(
+        symbol=symbol,
+        category=category,
+        timeframes=evidence,
+        votes=votes,
+        structure_15m=structure_15m,
+        structure_5m=structure_5m,
+        signal=signal,
+    )

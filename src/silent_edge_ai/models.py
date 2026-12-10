@@ -1,7 +1,7 @@
 """Core market data models with input validation."""
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from math import isfinite
 
 
@@ -30,5 +30,5 @@ class Candle:
 
     @classmethod
     def from_epoch(cls, timestamp: float, **ohlcv: float) -> "Candle":
-        dt = datetime.fromtimestamp(timestamp, tz=timezone.utc)
+        dt = datetime.fromtimestamp(timestamp, tz=UTC)
         return cls(timestamp=dt, **ohlcv)

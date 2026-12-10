@@ -59,7 +59,15 @@ def detect_chart_patterns(
         if high_b.pivot_index > high_a.pivot_index and low_b.pivot_index > low_a.pivot_index:
             contracting = high_b.price < high_a.price and low_b.price > low_a.price
             if contracting and last.close > high_b.price:
-                found.append(\n                    ChartPattern(\n                        "SYMMETRICAL_TRIANGLE_BREAKOUT", 1, last.timestamp, high_b.price\n                    )\n                )
+                found.append(
+                    ChartPattern(
+                        "SYMMETRICAL_TRIANGLE_BREAKOUT", 1, last.timestamp, high_b.price
+                    )
+                )
             elif contracting and last.close < low_b.price:
-                found.append(\n                    ChartPattern(\n                        "SYMMETRICAL_TRIANGLE_BREAKDOWN", -1, last.timestamp, low_b.price\n                    )\n                )
+                found.append(
+                    ChartPattern(
+                        "SYMMETRICAL_TRIANGLE_BREAKDOWN", -1, last.timestamp, low_b.price
+                    )
+                )
     return tuple(found)

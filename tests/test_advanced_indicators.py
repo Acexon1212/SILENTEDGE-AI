@@ -1,8 +1,14 @@
 import pytest
 
 from silent_edge_ai.indicators import (
-    atr, average_range, macd, rate_of_change, relative_volume,
-    session_vwap, stochastic_rsi, volume_spikes,
+    atr,
+    average_range,
+    macd,
+    rate_of_change,
+    relative_volume,
+    session_vwap,
+    stochastic_rsi,
+    volume_spikes,
 )
 
 

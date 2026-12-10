@@ -114,7 +114,7 @@ def run_backtest(
 
     for setup in ordered_setups:
         entry_index = next(
-            (i for i, candle in enumerate(candles) if candle.timestamp > setup.signal_time),
+            (i for i, candle in enumerate(candles) if candle.timestamp >= setup.signal_time),
             None,
         )
         if entry_index is None or entry_index <= last_exit_index:

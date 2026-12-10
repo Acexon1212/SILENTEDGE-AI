@@ -51,7 +51,7 @@ def test_full_bearish_alignment_returns_sell_with_levels():
     assert result.take_profit_2 == 94.0
 
 
-def test_70_points_is_qualified_signal():
+def test_60_points_remains_watch_and_does_not_signal():
     votes = {
         G.TREND: 1,
         G.MOMENTUM: 1,
@@ -171,5 +171,7 @@ def test_category_policies_are_distinct_objects():
 
 
 def test_invalid_weights_rejected():
+    weights = dict(DEFAULT_WEIGHTS)
+    weights[G.TREND] = 30
     with pytest.raises(ValueError, match="total 100"):
-        SignalConfig(weights={G.TREND: 100})
+        SignalConfig(weights=weights)

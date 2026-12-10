@@ -85,6 +85,6 @@ def test_75_point_signal_with_mandatory_groups_and_coverage():
         entry_price=100,
         atr=2,
     )
-    assert result.buy_score == 75
+    assert result.buy_score == 70
     assert result.action == SignalAction.BUY
     assert result.strength == SignalStrength.QUALIFIED

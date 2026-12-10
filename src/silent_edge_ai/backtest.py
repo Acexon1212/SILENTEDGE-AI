@@ -7,7 +7,7 @@ module never invents broker or exchange execution conditions.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from math import isfinite
 
 from silent_edge_ai.models import Candle
@@ -15,7 +15,7 @@ from silent_edge_ai.models import Candle
 
 @dataclass(frozen=True)
 class BacktestSetup:
-    signal_time: object
+    signal_time: datetime
     direction: int
     stop_price: float
     target_price: float
@@ -51,9 +51,9 @@ class BacktestConfig:
 @dataclass(frozen=True)
 class BacktestTrade:
     direction: int
-    signal_time: object
-    entry_time: object
-    exit_time: object
+    signal_time: datetime
+    entry_time: datetime
+    exit_time: datetime
     entry_price: float
     exit_price: float
     stop_price: float
@@ -107,6 +107,7 @@ def run_backtest(
     trades: list[BacktestTrade] = []
     daily_halts = 0
     blocked_dates: set[date] = set()
+    daily_start_equity: dict[date, float] = {}
     last_exit_index = -1
 
     for setup in ordered_setups:
@@ -120,7 +121,7 @@ def run_backtest(
         day = entry_candle.timestamp.date()
         if day in blocked_dates:
             continue
-        day_start_equity = equity
+        day_start_equity = daily_start_equity.setdefault(day, equity)
         half_spread = config.spread_price / 2
         entry_slippage = entry_candle.open * config.slippage_fraction
         entry = (
@@ -162,17 +163,24 @@ def run_backtest(
             if setup.direction == 1:
                 stop_hit = candle.low <= setup.stop_price
                 target_hit = candle.high >= setup.target_price
+                stop_reference = min(candle.open, setup.stop_price)
+                stop_gap = candle.open <= setup.stop_price
             else:
                 stop_hit = candle.high >= setup.stop_price
                 target_hit = candle.low <= setup.target_price
+                stop_reference = max(candle.open, setup.stop_price)
+                stop_gap = candle.open >= setup.stop_price
             if stop_hit:
-                adverse = setup.stop_price * config.slippage_fraction
+                adverse = stop_reference * config.slippage_fraction
                 exit_price = (
-                    setup.stop_price - half_spread - adverse
+                    stop_reference - half_spread - adverse
                     if setup.direction == 1
-                    else setup.stop_price + half_spread + adverse
+                    else stop_reference + half_spread + adverse
                 )
-                exit_reason = "STOP (pessimistic same-candle ordering)"
+                exit_reason = (
+                    "STOP_GAP" if stop_gap
+                    else "STOP (pessimistic same-candle ordering)"
+                )
             elif target_hit:
                 adverse = setup.target_price * config.slippage_fraction
                 exit_price = (

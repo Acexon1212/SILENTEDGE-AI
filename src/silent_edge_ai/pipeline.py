@@ -8,6 +8,7 @@ from __future__ import annotations
 import itertools
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC
 
 from silent_edge_ai.candlestick_patterns import detect_candlestick_patterns
 from silent_edge_ai.indicator_profiles import get_indicator_profile
@@ -20,6 +21,7 @@ from silent_edge_ai.indicators import (
     rate_of_change,
     relative_volume,
     rsi,
+    session_vwap,
     stochastic_rsi,
 )
 from silent_edge_ai.instruments import MarketCategory
@@ -51,6 +53,7 @@ class TimeframeEvidence:
     average_range: float | None
     bollinger_width: float | None
     relative_volume: float | None
+    session_vwap: float | None
     direction: int | None
 
 
@@ -118,6 +121,11 @@ def _timeframe_evidence(
     volume_ratio = relative_volume(
         volumes, profile.relative_volume_period
     )[-1]
+    vwap_values = session_vwap(
+        highs, lows, closes, volumes,
+        [c.timestamp.astimezone(UTC).date() for c in candles],
+    )
+    vwap_value = vwap_values[-1]
     stoch_k, stoch_d = stochastic_rsi(
         closes, profile.stoch_rsi_period,
         profile.stoch_rsi_k, profile.stoch_rsi_d,
@@ -145,6 +153,7 @@ def _timeframe_evidence(
         average_range=range_value,
         bollinger_width=width,
         relative_volume=volume_ratio,
+        session_vwap=vwap_value,
         direction=_direction(candles, direction_periods),
     )
 
@@ -154,9 +163,10 @@ def _momentum_vote(evidence: TimeframeEvidence) -> int | None:
     if any(value is None for value in values):
         return None
     macd_histogram, rsi_value, roc_value = values
+    rsi_vote = 1 if 50 < rsi_value < 70 else -1 if 30 < rsi_value < 50 else 0
     votes = (
         1 if macd_histogram > 0 else -1 if macd_histogram < 0 else 0,
-        1 if rsi_value > 50 else -1 if rsi_value < 50 else 0,
+        rsi_vote,
         1 if roc_value > 0 else -1 if roc_value < 0 else 0,
     )
     total = sum(votes)
@@ -218,15 +228,24 @@ def analyze_market(
 
     momentum_vote = _momentum_vote(evidence["15m"])
     five_minute = evidence["5m"]
-    volatility_vote = (
-        0 if all(value is not None for value in (
-            five_minute.atr, five_minute.average_range,
-            five_minute.bollinger_width,
-        )) else None
-    )
-    volume_vote = (
-        0 if five_minute.relative_volume is not None else None
-    )
+    latest_5m_candle = candles_by_timeframe["5m"][-1]
+    body_size = abs(latest_5m_candle.close - latest_5m_candle.open)
+    if five_minute.atr is None or five_minute.average_range is None or five_minute.bollinger_width is None:
+        volatility_vote = None
+    else:
+        volatility_vote = (
+            1 if latest_5m_candle.close > latest_5m_candle.open and body_size >= 1.2 * five_minute.atr
+            else -1 if latest_5m_candle.close < latest_5m_candle.open and body_size >= 1.2 * five_minute.atr
+            else 0
+        )
+    if five_minute.relative_volume is None or five_minute.session_vwap is None:
+        volume_vote = None
+    elif five_minute.relative_volume >= 1.0 and five_minute.latest_close > five_minute.session_vwap:
+        volume_vote = 1
+    elif five_minute.relative_volume >= 1.0 and five_minute.latest_close < five_minute.session_vwap:
+        volume_vote = -1
+    else:
+        volume_vote = 0
 
     structure_15m = analyze_market_structure(
         list(candles_by_timeframe["15m"]),

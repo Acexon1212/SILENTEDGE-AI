@@ -1,8 +1,9 @@
 """Closed-candle pattern recognition; patterns are evidence, not trade triggers."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
 
 from silent_edge_ai.models import Candle
 
@@ -12,7 +13,7 @@ class CandlePattern:
     name: str
     direction: int
     index: int
-    confirmed_at: object
+    confirmed_at: datetime
 
 
 def detect_candlestick_patterns(

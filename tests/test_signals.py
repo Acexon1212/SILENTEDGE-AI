@@ -1,7 +1,5 @@
 """Tests for weighted, non-executing signal generation."""
 
-from dataclasses import replace
-
 import pytest
 
 from silent_edge_ai.instruments import MarketCategory
@@ -69,6 +67,7 @@ def test_60_points_remains_watch_and_does_not_signal():
     )
     assert result.buy_score == 60
     assert result.action == SignalAction.WAIT
+    assert result.strength == SignalStrength.WATCH
 
 
 def test_70_point_signal_with_mandatory_groups_and_coverage():

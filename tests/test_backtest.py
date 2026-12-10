@@ -18,13 +18,13 @@ def candles(rows):
 
 
 def config(**overrides):
-    values = dict(
-        initial_equity=10_000,
-        risk_fraction=0.01,
-        spread_price=0.0,
-        slippage_fraction=0.0,
-        commission_fraction_per_side=0.0,
-    )
+    values = {
+        "initial_equity": 10_000,
+        "risk_fraction": 0.01,
+        "spread_price": 0.0,
+        "slippage_fraction": 0.0,
+        "commission_fraction_per_side": 0.0,
+    }
     values.update(overrides)
     return BacktestConfig(**values)
 

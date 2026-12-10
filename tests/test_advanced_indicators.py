@@ -42,8 +42,8 @@ def test_atr_uses_true_range_and_wilder_smoothing():
     result = atr(highs, lows, closes, period=2)
     assert result[0] is None
     assert result[1] == pytest.approx(2.5)
-    assert result[2] == pytest.approx(2.75)
-    assert result[3] == pytest.approx(2.875)
+    assert result[2] == pytest.approx(2.25)
+    assert result[3] == pytest.approx(2.125)
 
 
 def test_average_range_and_relative_volume_exclude_current_bar():

@@ -10,8 +10,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from silent_edge_ai.indicator_profiles import get_indicator_profile
-from silent_edge_ai.indicators import atr as calculate_atr
 from silent_edge_ai.indicators import (
+    atr,
     average_range,
     bollinger_bands,
     ema,
@@ -81,7 +81,7 @@ def _direction(
     numeric = [value for value in values if value is not None]
     if all(left > right for left, right in itertools.pairwise(numeric)):
         return 1
-    if all(left < right for left, right in zip(numeric, numeric[1:])):
+    if all(left < right for left, right in itertools.pairwise(numeric)):
         return -1
     return 0
 
@@ -102,7 +102,7 @@ def _timeframe_evidence(
         closes, profile.macd_fast, profile.macd_slow, profile.macd_signal
     )
     roc_value = rate_of_change(closes, profile.roc_period)[-1]
-    atr_value = calculate_atr(
+    atr_value = atr(
         highs, lows, closes, profile.atr_period
     )[-1]
     range_value = average_range(

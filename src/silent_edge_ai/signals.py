@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from types import MappingProxyType
 from typing import Mapping
@@ -55,7 +55,7 @@ REQUIRED_GROUPS = frozenset({
 class SignalConfig:
     """Independent category-owned signal policy; defaults are research settings."""
 
-    weights: Mapping[EvidenceGroup, int] = DEFAULT_WEIGHTS
+    weights: Mapping[EvidenceGroup, int] = field(default_factory=lambda: DEFAULT_WEIGHTS)
     minimum_signal_score: int = 70
     watch_score: int = 60
     minimum_data_coverage: int = 80

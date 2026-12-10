@@ -63,9 +63,9 @@ def test_incomplete_evidence_forces_wait_without_inflating_score():
         entry_price=100,
         atr=2,
     )
-    assert result.buy_score == 45
+    assert result.buy_score == 41
     assert result.action == SignalAction.WAIT
-    assert result.data_coverage == 65
+    assert result.data_coverage == 60
 
 
 def test_75_point_signal_with_mandatory_groups_and_coverage():

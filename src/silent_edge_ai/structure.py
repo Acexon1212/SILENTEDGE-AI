@@ -6,6 +6,7 @@ Events are timestamped at the candle that confirms them, never backdated.
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -51,7 +52,7 @@ class StructureAnalysis:
 
 
 def _validate_candles(candles: tuple[Candle, ...] | list[Candle]) -> None:
-    for previous, current in zip(candles, candles[1:]):
+    for previous, current in itertools.pairwise(candles):
         if current.timestamp <= previous.timestamp:
             raise ValueError("candles must be strictly chronological")
 

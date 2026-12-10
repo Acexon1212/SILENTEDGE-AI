@@ -13,6 +13,10 @@ from datetime import UTC
 from silent_edge_ai.candlestick_patterns import detect_candlestick_patterns
 from silent_edge_ai.chart_patterns import detect_chart_patterns
 from silent_edge_ai.indicator_profiles import get_indicator_profile
+from silent_edge_ai.liquidity_intelligence import (
+    LiquidityIntelligence,
+    analyze_liquidity_intelligence,
+)
 from silent_edge_ai.indicators import (
     atr,
     average_range,
@@ -70,6 +74,7 @@ class MarketAnalysis:
     active_sessions: tuple[str, ...]
     latest_candlestick_patterns: tuple[str, ...]
     latest_chart_patterns: tuple[str, ...]
+    liquidity_intelligence: LiquidityIntelligence
 
 
 def _validate_series(candles: Sequence[Candle], timeframe: str) -> None:
@@ -295,6 +300,15 @@ def analyze_market(
         else -1 if chart_directions and all(value == -1 for value in chart_directions)
         else 0 if chart_directions else None
     )
+    liquidity_metrics = analyze_liquidity_intelligence(
+        candles=five_minute_candles,
+        structure=structure_5m,
+        session=latest_session,
+        relative_volume=five_minute.relative_volume,
+        atr_value=five_minute.atr,
+        rsi_value=five_minute.rsi,
+        timeframe_directions=[evidence[key].direction for key in REQUIRED_TIMEFRAMES],
+    )
     overlap = latest_session.london_new_york_overlap
     if (
         not overlap or latest_session.asian_range_high is None
@@ -318,6 +332,7 @@ def analyze_market(
         EvidenceGroup.SESSION: session_vote,
         EvidenceGroup.CANDLESTICK: candlestick_vote,
         EvidenceGroup.CHART_PATTERN: chart_vote,
+        EvidenceGroup.SMART_MONEY: liquidity_metrics.directional_vote,
     }
 
     entry = five_minute.latest_close
@@ -360,4 +375,5 @@ def analyze_market(
         active_sessions=latest_session.active_sessions,
         latest_candlestick_patterns=tuple(pattern.name for pattern in recent_patterns),
         latest_chart_patterns=tuple(pattern.name for pattern in chart_patterns),
+        liquidity_intelligence=liquidity_metrics,
     )

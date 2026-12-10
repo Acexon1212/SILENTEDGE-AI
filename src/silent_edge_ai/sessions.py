@@ -7,7 +7,7 @@ provider before treating these fixed UTC windows as exact local opens.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 
 
 @dataclass(frozen=True)

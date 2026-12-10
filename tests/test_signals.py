@@ -5,12 +5,12 @@ import pytest
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.signals import (
     DEFAULT_WEIGHTS,
-    EvidenceGroup as G,
     SignalAction,
     SignalConfig,
     SignalStrength,
     generate_signal,
 )
+from silent_edge_ai.signals import EvidenceGroup as G
 
 
 def all_votes(value):

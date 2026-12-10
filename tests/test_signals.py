@@ -63,9 +63,9 @@ def test_incomplete_evidence_forces_wait_without_inflating_score():
         entry_price=100,
         atr=2,
     )
-    assert result.buy_score == 41
+    assert result.buy_score == 37
     assert result.action == SignalAction.WAIT
-    assert result.data_coverage == 60
+    assert result.data_coverage == 54
 
 
 def test_75_point_signal_with_mandatory_groups_and_coverage():
@@ -77,6 +77,7 @@ def test_75_point_signal_with_mandatory_groups_and_coverage():
         G.MARKET_STRUCTURE: 1,
         G.MULTI_TIMEFRAME: 1,
         G.SESSION: 1,
+        G.CANDLESTICK: 1,
     })
     result = generate_signal(
         symbol="BTC/USD",
@@ -85,6 +86,6 @@ def test_75_point_signal_with_mandatory_groups_and_coverage():
         entry_price=100,
         atr=2,
     )
-    assert result.buy_score == 70
+    assert result.buy_score == 73
     assert result.action == SignalAction.BUY
     assert result.strength == SignalStrength.QUALIFIED

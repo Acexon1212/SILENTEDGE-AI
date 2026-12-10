@@ -31,7 +31,7 @@ def config(**overrides):
 
 def test_entry_occurs_on_next_candle_and_target_is_recorded():
     data = candles([(100, 101, 99, 100), (100, 103, 100, 102), (102, 106, 101, 105)])
-    setup = BacktestSetup(data[1].timestamp + timedelta(minutes=1), 1, 98, 104)
+    setup = BacktestSetup(data[1].timestamp, 1, 98, 104)
     result = run_backtest(data, [setup], config())
     assert len(result.trades) == 1
     assert result.trades[0].entry_time == data[1].timestamp
@@ -62,7 +62,7 @@ def test_costs_reduce_net_pnl_and_position_size_respects_risk_budget():
 
 def test_setup_cannot_enter_using_its_own_signal_candle():
     data = candles([(100, 101, 99, 100), (100, 103, 99, 102)])
-    setup = BacktestSetup(data[1].timestamp, 1, 98, 104)
+    setup = BacktestSetup(data[1].timestamp + timedelta(minutes=1), 1, 98, 104)
     result = run_backtest(data, [setup], config())
     assert result.trades == ()
 

@@ -31,7 +31,7 @@ class EvidenceGroup(str, Enum):
     VOLATILITY = "volatility"
     VOLUME_LIQUIDITY = "volume_liquidity"
     MARKET_STRUCTURE = "market_structure"
-    MULTI_TIMEFRAME = "multi_timeframe"
+    MULTI_TIMEFRAME = "multi_timeframe"\n    SESSION = "session"\n    CANDLESTICK = "candlestick"
 
 
 DEFAULT_WEIGHTS = MappingProxyType({

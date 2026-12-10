@@ -55,6 +55,11 @@ The initial simulator supports one open position at a time for one instrument, u
 
 The engine does not yet perform multi-instrument portfolio concurrency, walk-forward splitting, or automatically generate setups from the full multi-timeframe pipeline. Strategy signals must be generated causally and passed in with their actual decision timestamps. A historical study is not evidence of profitability until it has enough trades, realistic instrument-specific execution assumptions, and untouched out-of-sample validation.
 
+
+### Causal multi-timeframe setup generation
+
+`silent_edge_ai.causal.build_causal_setups` advances through the decision timeframe one candle at a time and calls a supplied strategy callback with a read-only history containing only candles whose interval has fully closed by that decision time. Candle timestamps are treated as interval-open timestamps; supported durations are 1m, 5m, 15m, 30m, 1h, 4h, 1d and 1w. A callback-generated setup must use the current decision candle's close timestamp. Pair these setups with `run_backtest` on the decision-timeframe candles; the simulator enters at the candle whose open timestamp is at or after the signal close. This is the causal bridge for connecting the existing 4h/1h/15m/5m analysis pipeline to historical simulation. It does not yet perform parameter optimization or walk-forward validation.
+
 ## Safety mode
 
 The foundation is paper-only. It does not submit real orders, connect to a broker, or require exchange API credentials. Default simulation guardrails:

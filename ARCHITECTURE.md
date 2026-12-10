@@ -5,24 +5,45 @@ A research and paper-trading platform for multi-market analysis. The initial rel
 
 ## Design principles
 - Deterministic calculations for indicators, risk checks, and simulated order validation.
-- AI may explain results and propose experiments; it must not silently alter production rules.
+- AI may explain results and propose experiments; it must not silently alter strategy rules.
+- Crypto, forex, metals, and indices have separate instrument and indicator configurations. A strategy must never be transferred between categories without independent validation.
 - Missing, stale, malformed, or conflicting data must lead to WAIT rather than a forced signal.
 - Every strategy change must be tested against historical and out-of-sample data before adoption.
 - Never describe simulated results as live performance or evidence of future profit.
 
+## Initial research instruments
+- Crypto: BTC/USD, ETH/USD, SOL/USD.
+- Forex: EUR/USD, GBP/USD, USD/JPY.
+- Metals: XAU/USD, XAG/USD.
+- Indices: US100, US500, US30.
+
+These are research targets, not guaranteed provider symbols or proof of instrument availability. The instrument registry keeps provider-specific spread, contract size, leverage, commission, slippage, and swap/funding assumptions unset until verified. Session models are broad classifications; exact trading calendars must come from the selected data provider or broker.
+
+## Analytical feature specification
+- Trend: EMA 20/50/200; MACD (12, 26, 9).
+- Momentum: RSI 14; Stochastic RSI; Rate of Change.
+- Volatility: Bollinger Bands (20, 2); ATR 14; average range.
+- Volume/liquidity: VWAP; relative volume; volume spikes; liquidity sweeps.
+- Structure: BOS; CHoCH; Fair Value Gaps; order blocks; displacement candles; support/resistance.
+
+Indicator parameters are research defaults, not entry rules. Each market category has its own immutable profile and must be tuned and validated separately. Some volume-derived features may be unavailable or have different meanings in decentralized/OTC markets; the system must label data limitations rather than fabricate exchange-wide volume.
+
 ## Initial package layout
 - config.py: paper-mode and risk configuration.
+- instruments.py: initial market registry and provider-specific execution metadata.
+- indicator_profiles.py: independent feature parameter profiles by market category.
 - models.py: validated market candles and analysis data structures.
-- indicators.py: deterministic technical indicators.
+- market_data.py: read-only public Kraken OHLC adapter.
+- indicators.py and analysis.py: deterministic technical indicators and snapshots.
 - risk.py: position sizing and exposure guardrails.
 - paper.py: paper-order validation and simulation primitives.
 
 ## Planned layers
-1. Data adapters: begin with public market data (Kraken for supported crypto pairs); add other providers only after validating coverage, terms, limits, and timestamps.
-2. Normalization: common OHLCV format, UTC timestamps, duplicate/out-of-order detection, missing-candle checks.
-3. Analysis: trend, momentum, volatility, volume, and market-structure features.
+1. Data adapters: Kraken first for supported crypto pairs; add forex, metals, and indices providers only after validating coverage, terms, limits, symbol mapping, and timestamps.
+2. Normalization: common OHLCV format, UTC timestamps, duplicate/out-of-order detection, missing-candle checks, and stale-data detection.
+3. Analysis: trend, momentum, volatility, volume, liquidity, and market-structure features.
 4. Multi-timeframe decision layer: 4H context, 1H confirmation, 15M setup, 5M confirmation. Conflicts or insufficient data produce WAIT.
-5. Backtesting: fees, spread, slippage, funding where relevant, no look-ahead bias, walk-forward and out-of-sample evaluation.
+5. Backtesting: instrument-specific fees, spread, contract multiplier, slippage, funding/swap where relevant, no look-ahead bias, walk-forward and out-of-sample evaluation.
 6. Paper execution: simulated fills, balances, positions, and an auditable journal.
 7. Research assistant: produces explanations and experiment proposals; all proposals require tests and explicit approval.
 

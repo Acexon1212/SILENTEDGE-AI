@@ -61,7 +61,22 @@ The engine does not yet perform multi-instrument portfolio concurrency, walk-for
 `silent_edge_ai.causal.build_causal_setups` advances through the decision timeframe one candle at a time and calls a supplied strategy callback with a read-only history containing only candles whose interval has fully closed by that decision time. Candle timestamps are treated as interval-open timestamps; supported durations are 1m, 5m, 15m, 30m, 1h, 4h, 1d and 1w. A callback-generated setup must use the current decision candle's close timestamp. Pair these setups with `run_backtest` on the decision-timeframe candles; the simulator enters at the candle whose open timestamp is at or after the signal close. This is the causal bridge for connecting the existing 4h/1h/15m/5m analysis pipeline to historical simulation. It does not yet perform parameter optimization or walk-forward validation.
 
 
-### Walk-forward data partitions
+### Pipeline-driven historical setup generation
+
+`build_pipeline_setups()` connects the causal multi-timeframe history builder
+to the same `analyze_market()` function used for research signals. At each
+5-minute decision close, it evaluates only fully closed 4H, 1H, 15M and 5M
+candles. Missing timeframe history or a WAIT signal produces no backtest
+setup. Qualified BUY/SELL signals are translated into timestamped setups
+using the signal stop and TP2; the backtester then enters no earlier than the
+next available candle open.
+
+This adapter does not fetch historical data or supply spread, commission, or
+slippage assumptions. Those execution-cost inputs remain explicit
+`BacktestConfig` requirements. The backtest is single-instrument and
+single-position; TP2 is the selected fixed target in this adapter.
+
+## Walk-forward data partitions
 
 `silent_edge_ai.validation.chronological_walk_forward_splits` creates expanding training windows followed by non-overlapping future test blocks. It never shuffles timestamps and drops an incomplete final test block. This is a partitioning primitive only: it does not tune indicators, train a model, or report strategy performance. Each fold still needs a causally generated setup stream, explicit execution costs and an untouched test evaluation before results can be interpreted.
 

@@ -22,7 +22,6 @@ def test_only_fully_closed_higher_timeframe_candles_are_exposed():
 
     def builder(decision_time, history):
         observed.append((decision_time, history))
-        return None
 
     build_causal_setups(
         {"5m": five_minute, "1h": hourly}, builder, decision_timeframe="5m"

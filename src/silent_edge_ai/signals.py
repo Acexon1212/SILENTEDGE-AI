@@ -56,6 +56,7 @@ REQUIRED_GROUPS = frozenset({
     EvidenceGroup.MOMENTUM,
     EvidenceGroup.MARKET_STRUCTURE,
     EvidenceGroup.MULTI_TIMEFRAME,
+    EvidenceGroup.SMART_MONEY,
 })
 
 

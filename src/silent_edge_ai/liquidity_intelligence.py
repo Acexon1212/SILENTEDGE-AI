@@ -25,6 +25,7 @@ class LiquidityIntelligence:
     displacement_velocity_atr: float | None
     mtf_confluence: int | None
     reward_risk_to_liquidity: float | None
+    reward_risk_qualified: bool | None
     directional_vote: int | None
 
 

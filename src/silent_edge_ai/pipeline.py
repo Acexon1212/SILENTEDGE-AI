@@ -263,7 +263,7 @@ def analyze_market(
             candles_by_timeframe["15m"][-1].timestamp
         ]
         valid_lows = [price for price in lows if price < entry]
-        structure_stop = max(valid_lows) if valid_lows else None
+        structure_stop = valid_lows[-1] if valid_lows else None
     elif structure_vote == -1:
         highs = [
             swing.price for swing in structure_15m.swings
@@ -271,7 +271,7 @@ def analyze_market(
             candles_by_timeframe["15m"][-1].timestamp
         ]
         valid_highs = [price for price in highs if price > entry]
-        structure_stop = min(valid_highs) if valid_highs else None
+        structure_stop = valid_highs[-1] if valid_highs else None
 
     signal = generate_signal(
         symbol=symbol,

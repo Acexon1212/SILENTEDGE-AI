@@ -48,7 +48,7 @@ def analyze_liquidity_intelligence(
         raise ValueError("tolerance must be between 0 and 0.05")
     if not candles:
         return LiquidityIntelligence(None, None, None, None, None, None,
-                                     None, None, None, None, None)
+                                     None, None, None, None, None, None)
 
     latest = candles[-1]
     candle_range = latest.high - latest.low

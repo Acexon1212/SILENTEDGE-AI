@@ -173,11 +173,7 @@ def analyze_liquidity_intelligence(
     )
     # The asymmetric setup filter requires at least 4R to a directional
     # liquidity target; unavailable targets remain unavailable, not a pass.
-    vote = (
-        raw_vote if rr_qualified is True
-        else 0 if raw_vote is not None and rr_qualified is False
-        else None
-    )
+    vote = raw_vote if rr_qualified is True else None
 
     # RSI is retained as context only; it cannot manufacture a panic event.
     _ = rsi_value

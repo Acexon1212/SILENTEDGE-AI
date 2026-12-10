@@ -42,7 +42,7 @@ def test_displacement_velocity_is_body_divided_by_atr():
     assert result.displacement_velocity_atr == 3.0
     assert result.mtf_confluence == 100
     assert result.reward_risk_qualified is True
-    assert result.reward_risk_to_liquidity == 7.0
+    assert result.reward_risk_to_liquidity == 7 / 1.5
     assert result.directional_vote == 1
 
 

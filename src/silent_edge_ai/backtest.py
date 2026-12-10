@@ -7,7 +7,7 @@ module never invents broker or exchange execution conditions.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from math import isfinite
 
 from silent_edge_ai.models import Candle
@@ -96,6 +96,8 @@ def run_backtest(
     ordered_setups = sorted(setups, key=lambda setup: setup.signal_time)
     if any(ordered_setups[i].signal_time >= ordered_setups[i + 1].signal_time for i in range(len(ordered_setups) - 1)):
         raise ValueError("Setup timestamps must be unique and chronological")
+    if any(setup.signal_time.tzinfo is None for setup in ordered_setups):
+        raise ValueError("Setup timestamps must be timezone-aware")
     if any(setup.direction not in (-1, 1) for setup in ordered_setups):
         raise ValueError("Setup direction must be +1 or -1")
     if any(not isfinite(value) or value <= 0 for setup in ordered_setups for value in (setup.stop_price, setup.target_price)):
@@ -118,7 +120,7 @@ def run_backtest(
         if entry_index is None or entry_index <= last_exit_index:
             continue
         entry_candle = candles[entry_index]
-        day = entry_candle.timestamp.date()
+        day = entry_candle.timestamp.astimezone(UTC).date()
         if day in blocked_dates:
             continue
         day_start_equity = daily_start_equity.setdefault(day, equity)

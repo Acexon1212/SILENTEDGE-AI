@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC
 
 from silent_edge_ai.candlestick_patterns import detect_candlestick_patterns
+from silent_edge_ai.chart_patterns import detect_chart_patterns
 from silent_edge_ai.indicator_profiles import get_indicator_profile
 from silent_edge_ai.indicators import (
     atr,
@@ -68,6 +69,7 @@ class MarketAnalysis:
     signal: TradeSignal
     active_sessions: tuple[str, ...]
     latest_candlestick_patterns: tuple[str, ...]
+    latest_chart_patterns: tuple[str, ...]
 
 
 def _validate_series(candles: Sequence[Candle], timeframe: str) -> None:
@@ -281,10 +283,17 @@ def analyze_market(
         if pattern.index == len(five_minute_candles) - 1
     ]
     pattern_directions = [pattern.direction for pattern in recent_patterns]
+    chart_patterns = detect_chart_patterns(five_minute_candles)
+    chart_directions = [pattern.direction for pattern in chart_patterns]
     candlestick_vote = (
         1 if pattern_directions and all(value == 1 for value in pattern_directions)
         else -1 if pattern_directions and all(value == -1 for value in pattern_directions)
         else 0 if pattern_directions else None
+    )
+    chart_vote = (
+        1 if chart_directions and all(value == 1 for value in chart_directions)
+        else -1 if chart_directions and all(value == -1 for value in chart_directions)
+        else 0 if chart_directions else None
     )
     overlap = latest_session.london_new_york_overlap
     if (
@@ -308,6 +317,7 @@ def analyze_market(
         EvidenceGroup.MULTI_TIMEFRAME: mtf_vote,
         EvidenceGroup.SESSION: session_vote,
         EvidenceGroup.CANDLESTICK: candlestick_vote,
+        EvidenceGroup.CHART_PATTERN: chart_vote,
     }
 
     entry = five_minute.latest_close
@@ -349,4 +359,5 @@ def analyze_market(
         signal=signal,
         active_sessions=latest_session.active_sessions,
         latest_candlestick_patterns=tuple(pattern.name for pattern in recent_patterns),
+        latest_chart_patterns=tuple(pattern.name for pattern in chart_patterns),
     )

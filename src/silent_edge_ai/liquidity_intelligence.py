@@ -1,0 +1,169 @@
+"""Lightweight liquidity and execution-context research metrics.
+
+These calculations describe observable OHLCV behaviour. They do not identify
+actual institutions, prove stop-loss liquidations, or estimate win probability.
+"""
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from silent_edge_ai.models import Candle
+from silent_edge_ai.sessions import SessionContext
+from silent_edge_ai.structure import StructureAnalysis
+
+
+@dataclass(frozen=True)
+class LiquidityIntelligence:
+    crowd_panic_index: int | None
+    absorption_index: int | None
+    liquidity_magnet: float | None
+    liquidity_magnet_direction: int | None
+    inducement_level: float | None
+    inducement_direction: int | None
+    session_trap_direction: int | None
+    displacement_velocity_atr: float | None
+    mtf_confluence: int | None
+    reward_risk_to_liquidity: float | None
+    directional_vote: int | None
+
+
+def _clamp_score(value: float) -> int:
+    return max(0, min(100, round(value)))
+
+
+def analyze_liquidity_intelligence(
+    *,
+    candles: Sequence[Candle],
+    structure: StructureAnalysis,
+    session: SessionContext,
+    relative_volume: float | None,
+    atr_value: float | None,
+    rsi_value: float | None,
+    timeframe_directions: Sequence[int | None],
+    tolerance: float = 0.0015,
+) -> LiquidityIntelligence:
+    if not 0 < tolerance < 0.05:
+        raise ValueError("tolerance must be between 0 and 0.05")
+    if not candles:
+        return LiquidityIntelligence(None, None, None, None, None, None,
+                                     None, None, None, None, None)
+
+    latest = candles[-1]
+    candle_range = latest.high - latest.low
+    body = abs(latest.close - latest.open)
+    upper_wick = latest.high - max(latest.open, latest.close)
+    lower_wick = min(latest.open, latest.close) - latest.low
+    latest_sweep = next(
+        (event for event in reversed(structure.events)
+         if event.kind == "LIQUIDITY_SWEEP"
+         and event.candle_index == len(candles) - 1),
+        None,
+    )
+    panic = None
+    if latest_sweep is not None and candle_range > 0:
+        rejection = (
+            upper_wick if latest_sweep.direction == "BEARISH" else lower_wick
+        )
+        volume_factor = min(relative_volume or 0.0, 3.0) / 3.0
+        panic = _clamp_score(
+            60 * rejection / candle_range + 40 * volume_factor
+        )
+
+    absorption = None
+    if relative_volume is not None and candle_range > 0:
+        volume_component = min(max(relative_volume - 1.0, 0.0) / 2.0, 1.0)
+        small_body_component = max(0.0, 1.0 - body / candle_range)
+        near_level = any(
+            abs(latest.close - swing.price) <= max(
+                atr_value or candle_range, latest.close * tolerance
+            )
+            for swing in structure.swings
+        )
+        absorption = _clamp_score(
+            100 * volume_component * small_body_component
+            if near_level else 50 * volume_component * small_body_component
+        )
+
+    swept_or_broken = {
+        event.reference_time for event in structure.events
+        if event.kind in {"BOS", "CHOCH", "LIQUIDITY_SWEEP"}
+    }
+    available_levels = [
+        swing for swing in structure.swings
+        if swing.pivot_time not in swept_or_broken
+    ]
+    above = [s.price for s in available_levels if s.kind == "HIGH" and s.price > latest.close]
+    below = [s.price for s in available_levels if s.kind == "LOW" and s.price < latest.close]
+    candidates = [(price, 1) for price in above] + [(price, -1) for price in below]
+    magnet, magnet_direction = (
+        min(candidates, key=lambda item: abs(item[0] - latest.close))
+        if candidates else (None, None)
+    )
+
+    highs = [s for s in structure.swings if s.kind == "HIGH"]
+    lows = [s for s in structure.swings if s.kind == "LOW"]
+    inducement_level = None
+    inducement_direction = None
+    for group, direction in ((highs, -1), (lows, 1)):
+        if len(group) >= 2:
+            first, second = group[-2:]
+            denominator = max(abs(first.price), abs(second.price), 1e-12)
+            if abs(first.price - second.price) / denominator <= tolerance:
+                inducement_level = (first.price + second.price) / 2
+                inducement_direction = direction
+                break
+
+    session_trap = None
+    if session.london_new_york_overlap and session.asian_range_high is not None:
+        if latest.high > session.asian_range_high and latest.close < session.asian_range_high:
+            session_trap = -1
+        elif (
+            session.asian_range_low is not None
+            and latest.low < session.asian_range_low
+            and latest.close > session.asian_range_low
+        ):
+            session_trap = 1
+
+    displacement = (
+        body / atr_value if atr_value is not None and atr_value > 0 else None
+    )
+    directions = [value for value in timeframe_directions if value in (-1, 1)]
+    mtf = (
+        round(100 * max(directions.count(1), directions.count(-1)) / len(timeframe_directions))
+        if len(directions) == len(timeframe_directions) and timeframe_directions
+        else None
+    )
+
+    rr = None
+    if magnet is not None and atr_value is not None and atr_value > 0:
+        stop_distance = 1.5 * atr_value
+        reward = abs(magnet - latest.close)
+        rr = reward / stop_distance if stop_distance > 0 else None
+
+    directional_votes = []
+    if latest_sweep is not None:
+        directional_votes.append(1 if latest_sweep.direction == "BULLISH" else -1)
+    if session_trap is not None:
+        directional_votes.append(session_trap)
+    if displacement is not None and displacement >= 1.5:
+        directional_votes.append(1 if latest.close > latest.open else -1)
+    if mtf is not None and mtf >= 75:
+        directional_votes.append(
+            1 if directions.count(1) > directions.count(-1) else -1
+        )
+    vote_sum = sum(directional_votes)
+    vote = (
+        1 if vote_sum > 0 and len(directional_votes) >= 2
+        else -1 if vote_sum < 0 and len(directional_votes) >= 2
+        else 0 if directional_votes and vote_sum == 0
+        else None
+    )
+
+    # RSI is retained as context only; it cannot manufacture a panic event.
+    _ = rsi_value
+    return LiquidityIntelligence(
+        panic, absorption, magnet, magnet_direction,
+        inducement_level, inducement_direction, session_trap,
+        displacement, mtf, rr, vote,
+    )

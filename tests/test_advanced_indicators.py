@@ -53,7 +53,7 @@ def test_average_range_and_relative_volume_exclude_current_bar():
     ratios = relative_volume([10, 20, 30, 60], period=2)
     assert ratios[:2] == [None, None]
     assert ratios[2] == pytest.approx(2)
-    assert ratios[3] == pytest.approx(4)
+    assert ratios[3] == pytest.approx(2.4)
     assert volume_spikes([10, 20, 30, 60], period=2, multiplier=2) == [
         None, None, True, True
     ]

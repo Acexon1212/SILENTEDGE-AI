@@ -1,6 +1,21 @@
 name: BTCUSD focused strategy research
 
 on:
+  push:
+    branches:
+      - foundation
+    paths:
+      - "scripts/run_focused_btcusd_research.py"
+      - "src/silent_edge_ai/research_strategies.py"
+      - "src/silent_edge_ai/causal.py"
+      - "tests/test_structure.py"
+      - "src/silent_edge_ai/walk_forward.py"
+      - "src/silent_edge_ai/pipeline.py"
+      - "src/silent_edge_ai/structure.py"
+      - "src/silent_edge_ai/candlestick_patterns.py"
+      - "src/silent_edge_ai/chart_patterns.py"
+      - "tests/test_research_strategies.py"
+      - ".github/workflows/btcusd-focused-research.yml"
   workflow_dispatch:
     inputs:
       archive_run_id:
@@ -21,7 +36,7 @@ permissions:
 jobs:
   focused-research:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 35
     steps:
       - name: Check out foundation
         uses: actions/checkout@v4

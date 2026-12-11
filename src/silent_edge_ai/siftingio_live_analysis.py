@@ -9,6 +9,7 @@ No orders are placed.
 from __future__ import annotations
 
 import asyncio
+from contextlib import aclosing
 from collections import deque
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
@@ -138,6 +139,12 @@ class SiftingIOLiveAnalyzer:
             initial=initial,
         )
 
+    def history_snapshot(self, symbol: str) -> dict[str, tuple[Candle, ...]]:
+        """Return immutable copies of the latest closed-candle histories."""
+        if symbol not in self._history:
+            raise KeyError(symbol)
+        return {name: tuple(rows) for name, rows in self._history[symbol].items()}
+
     async def stream_analyses(self) -> AsyncIterator[SiftingIOLiveAnalysisUpdate]:
         """Yield initial REST analyses, then refresh on each closed 5m candle.
 
@@ -151,29 +158,30 @@ class SiftingIOLiveAnalyzer:
             yield self._analyze(symbol, initial=True)
 
         resync_pending: set[str] = set()
-        async for update in self.stream_client.stream_candles():
-            if update.symbol not in self._history or not update.closed:
-                continue
-            timeframe = INTERVALS.get(update.interval_minutes)
-            if timeframe is None:
-                continue
-            if update.missing_intervals_before:
-                if update.symbol not in resync_pending:
-                    resync_pending.add(update.symbol)
-                    self._status(
-                        f"Gap detected for {update.symbol} {timeframe}; "
-                        "reloading REST history before resuming analysis"
-                    )
-                    await asyncio.to_thread(self._bootstrap_symbol, update.symbol)
-                continue
+        async with aclosing(self.stream_client.stream_candles()) as candle_stream:
+            async for update in candle_stream:
+                if update.symbol not in self._history or not update.closed:
+                    continue
+                timeframe = INTERVALS.get(update.interval_minutes)
+                if timeframe is None:
+                    continue
+                if update.missing_intervals_before:
+                    if update.symbol not in resync_pending:
+                        resync_pending.add(update.symbol)
+                        self._status(
+                            f"Gap detected for {update.symbol} {timeframe}; "
+                            "reloading REST history before resuming analysis"
+                        )
+                        await asyncio.to_thread(self._bootstrap_symbol, update.symbol)
+                    continue
 
-            if timeframe == "5m":
-                resync_pending.discard(update.symbol)
+                if timeframe == "5m":
+                    resync_pending.discard(update.symbol)
 
-            history = self._history[update.symbol][timeframe]
-            if history and update.candle.timestamp <= history[-1].timestamp:
-                continue
-            history.append(update.candle)
+                history = self._history[update.symbol][timeframe]
+                if history and update.candle.timestamp <= history[-1].timestamp:
+                    continue
+                history.append(update.candle)
 
-            if timeframe == "5m":
-                yield self._analyze(update.symbol, initial=False)
+                if timeframe == "5m":
+                    yield self._analyze(update.symbol, initial=False)

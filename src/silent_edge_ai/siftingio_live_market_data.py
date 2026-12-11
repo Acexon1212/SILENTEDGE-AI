@@ -125,6 +125,7 @@ class SiftingIOLiveClient:
         self._connector = connector
         self._sleep = sleep
         self._status_callback = status_callback
+        self.latest_ticks: dict[str, TradeTick] = {}
 
     def _status(self, message: str) -> None:
         if self._status_callback is not None:
@@ -198,6 +199,7 @@ class SiftingIOLiveClient:
                 self._status("Connecting to SiftingIO live market data")
                 async for tick in self._connect_and_stream():
                     delay = self.initial_reconnect_delay
+                    self.latest_ticks[tick.symbol] = tick
                     yield tick
             except asyncio.CancelledError:
                 raise

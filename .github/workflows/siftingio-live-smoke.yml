@@ -42,6 +42,7 @@ jobs:
             echo "REST live test skipped: SIFTINGIO_API_KEY is not configured."
           fi
       - name: Verify authenticated WebSocket snapshots when a key is configured
+        if: always()
         env:
           SIFTINGIO_API_KEY: ${{ secrets.SIFTINGIO_API_KEY }}
         run: |

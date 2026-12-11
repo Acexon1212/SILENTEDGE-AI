@@ -8,6 +8,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import time
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 from typing import Any
@@ -36,14 +37,22 @@ class SiftingIOMarketDataError(RuntimeError):
 class SiftingIOClient:
     """Small authenticated REST client; API key is never stored on disk."""
 
-    def __init__(self, api_key: str | None = None, *, timeout: float = 20.0):
+    def __init__(
+        self, api_key: str | None = None, *, timeout: float = 20.0,
+        request_interval: float = 1.05, rate_limit_retries: int = 3,
+    ):
         key = api_key or os.environ.get("SIFTINGIO_API_KEY")
         if not key:
             raise SiftingIOMarketDataError("SIFTINGIO_API_KEY is not configured")
         if timeout <= 0:
             raise ValueError("timeout must be positive")
+        if request_interval < 0 or rate_limit_retries < 0:
+            raise ValueError("request_interval and rate_limit_retries cannot be negative")
         self._api_key = key
         self.timeout = timeout
+        self.request_interval = request_interval
+        self.rate_limit_retries = rate_limit_retries
+        self._last_request_at = 0.0
 
     @staticmethod
     def provider_symbol(symbol: str) -> tuple[str, str]:
@@ -63,25 +72,43 @@ class SiftingIOClient:
                 "User-Agent": "SILENT-EDGE-AI/0.1",
             },
         )
-        try:
-            with urlopen(request, timeout=self.timeout) as response:
-                raw = response.read()
-                if response.headers.get("Content-Encoding", "").lower() == "gzip":
-                    raw = gzip.decompress(raw)
-                payload = json.loads(raw.decode("utf-8"))
-        except HTTPError as exc:
-            if exc.code in (401, 403):
-                detail = "authentication or market entitlement rejected"
-            elif exc.code == 429:
-                detail = "rate limit reached"
-            else:
-                detail = f"HTTP {exc.code}"
-            raise SiftingIOMarketDataError(f"SiftingIO {detail} for {path}") from exc
-        except (URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise SiftingIOMarketDataError(f"SiftingIO request failed for {path}: {exc}") from exc
-        if not isinstance(payload, dict):
-            raise SiftingIOMarketDataError("SiftingIO response must be a JSON object")
-        return payload
+        for attempt in range(self.rate_limit_retries + 1):
+            wait = self.request_interval - (time.monotonic() - self._last_request_at)
+            if wait > 0:
+                time.sleep(wait)
+            self._last_request_at = time.monotonic()
+            try:
+                with urlopen(request, timeout=self.timeout) as response:
+                    raw = response.read()
+                    if response.headers.get("Content-Encoding", "").lower() == "gzip":
+                        raw = gzip.decompress(raw)
+                    payload = json.loads(raw.decode("utf-8"))
+            except HTTPError as exc:
+                if exc.code == 429:
+                    if attempt >= self.rate_limit_retries:
+                        raise SiftingIOMarketDataError(
+                            f"SiftingIO rate limit reached for {path} after retries"
+                        ) from exc
+                    retry_after = exc.headers.get("Retry-After")
+                    try:
+                        delay = max(1.0, float(retry_after)) if retry_after else 2.0 ** attempt
+                    except ValueError:
+                        delay = 2.0 ** attempt
+                    time.sleep(min(delay, 30.0))
+                    continue
+                if exc.code in (401, 403):
+                    detail = "authentication or market entitlement rejected"
+                else:
+                    detail = f"HTTP {exc.code}"
+                raise SiftingIOMarketDataError(f"SiftingIO {detail} for {path}") from exc
+            except (URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise SiftingIOMarketDataError(
+                    f"SiftingIO request failed for {path}: {exc}"
+                ) from exc
+            if not isinstance(payload, dict):
+                raise SiftingIOMarketDataError("SiftingIO response must be a JSON object")
+            return payload
+        raise SiftingIOMarketDataError(f"SiftingIO request failed for {path}")
 
     def historical_candles(
         self,
@@ -161,15 +188,16 @@ class SiftingIOClient:
         return result
 
     def candles_by_timeframe(
-        self, symbol: str, *, minimum: int = 200, lookback_days: int = 365
+        self, symbol: str, *, minimum: int = 200, lookback_days: int = 365,
+        page_limit: int = 2000, max_pages: int = 5,
     ) -> dict[str, list[Candle]]:
         if minimum < 200:
             raise ValueError("minimum cannot be below 200 (EMA200 context)")
         end = datetime.now(UTC)
         start = end - timedelta(days=lookback_days)
-        five = self.historical_candles(symbol, "5m", start=start, end=end)
-        fifteen = self.historical_candles(symbol, "15m", start=start, end=end)
-        hourly = self.historical_candles(symbol, "1h", start=start, end=end)
+        five = self.historical_candles(symbol, "5m", start=start, end=end, limit=page_limit, max_pages=max_pages)
+        fifteen = self.historical_candles(symbol, "15m", start=start, end=end, limit=page_limit, max_pages=max_pages)
+        hourly = self.historical_candles(symbol, "1h", start=start, end=end, limit=page_limit, max_pages=max_pages)
         four = self.derive_four_hour(hourly)
         result = {"5m": five, "15m": fifteen, "1h": hourly, "4h": four}
         insufficient = {tf: len(bars) for tf, bars in result.items() if len(bars) < minimum}

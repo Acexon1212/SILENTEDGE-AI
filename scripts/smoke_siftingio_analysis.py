@@ -18,7 +18,9 @@ def main() -> int:
     for symbol in SYMBOLS:
         try:
             instrument = get_instrument(symbol)
-            candles = client.candles_by_timeframe(symbol, minimum=200)
+            candles = client.candles_by_timeframe(
+                symbol, minimum=200, page_limit=1000, max_pages=1
+            )
             analysis = analyze_market(
                 symbol=instrument.symbol,
                 category=instrument.category,

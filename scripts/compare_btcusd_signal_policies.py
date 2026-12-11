@@ -122,9 +122,15 @@ def main() -> None:
     )
     variants = {
         "baseline_all_required_evidence": None,
-        "optional_smart_money_score_70": optional_sm,
-        "optional_smart_money_score_65": replace(optional_sm, minimum_signal_score=65),
-        "optional_smart_money_score_75": replace(optional_sm, minimum_signal_score=75),
+        "sm_optional_score_70_tp2_2r": optional_sm,
+        "sm_optional_score_65_tp2_2r": replace(optional_sm, minimum_signal_score=65),
+        "sm_optional_score_75_tp2_2r": replace(optional_sm, minimum_signal_score=75),
+        "sm_optional_score_70_tp2_1_5r": replace(optional_sm, tp2_r_multiple=1.5),
+        "sm_optional_score_70_tp2_3r": replace(optional_sm, tp2_r_multiple=3.0),
+        "structure_optional_score_70": replace(
+            optional_sm,
+            required_groups=optional_sm.required_groups - {EvidenceGroup.MARKET_STRUCTURE},
+        ),
     }
     # Illustrative sensitivity assumptions, not asserted exchange quotes.
     # Fixed quoted spread is in USD; commission is per side; slippage is a
@@ -147,6 +153,7 @@ def main() -> None:
                 slippage_fraction=slippage,
                 commission_fraction_per_side=commission,
                 daily_drawdown_limit=0.02,
+                spot_only_cash=True,
             )
             report = run_strategy_experiments(
                 datasets,
@@ -192,8 +199,10 @@ def main() -> None:
             "risk_fraction": 0.01,
             "daily_drawdown_limit": 0.02,
             "single_position_backtest": True,
+            "execution_mode": "LONG_ONLY_CASH_CAPPED_SPOT",
+            "short_setups": "SKIPPED",
         },
-        "method": "Same causal closed-candle pipeline, identical chronological OOS folds, next-candle entries, conservative stop-first same-candle handling. Rolling history is bounded to the configured candle count per timeframe. No production rules changed and no orders submitted.",
+        "method": "Same causal closed-candle pipeline and identical chronological OOS folds. Long-only spot mode skips SELL setups and caps each BUY quantity at available cash; it never borrows or rounds up to venue minimums. Next-candle entries and conservative stop-first same-candle handling are held constant. Rolling history is bounded to the configured candle count per timeframe. No production rules changed and no orders submitted.",
         "cost_scenarios": scenario_results,
         "limitations": [
             "All cost scenarios are illustrative; none is a verified venue execution-cost schedule.",
@@ -202,7 +211,8 @@ def main() -> None:
             "The FVG counterfactual from the gate diagnostic is not yet integrated into this trade-outcome comparison.",
             "Each out-of-sample fold resets to the selected $10 or $50 starting balance; aggregate dollar P&L sums independent fold results and is not a compounded live equity curve.",
             "Minimum order size, minimum notional, venue-specific quantity steps, and account-level fee tiers are not modeled because verified Bitfinex execution constraints have not been supplied.",
-            "The $10 and $50 tests use 1% fractional risk ($0.10 and $0.50 respectively); dollar outcomes are simulation outputs, not a claim that every modeled order is executable on a venue.",
+            "The $10 and $50 tests use 1% maximum fractional risk ($0.10 and $0.50 respectively); cash caps may reduce actual risk. Venue minimum order sizes and quantity increments remain unmodeled, so executable order status is not established.",
+            "Entry timing is held at the existing next-candle rule in this experiment; this run isolates evidence thresholds, structure requirement, and TP2 reward-to-risk. Entry timing requires a separate causal retest-entry experiment.",
             "Historical results do not predict future performance.",
         ],
     }

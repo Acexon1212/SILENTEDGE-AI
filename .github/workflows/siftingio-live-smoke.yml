@@ -14,9 +14,11 @@ permissions:
   contents: read
 
 jobs:
-  adapter-tests:
+  adapter-and-live-checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    env:
+      SIFTINGIO_API_KEY: ${{ secrets.SIFTINGIO_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,21 +31,9 @@ jobs:
         run: |
           python -m pytest tests/test_siftingio_market_data.py -q
           python -m ruff check src/silent_edge_ai/siftingio_market_data.py scripts/smoke_siftingio_analysis.py tests/test_siftingio_market_data.py
-
-  live-data:
-    if: ${{ secrets.SIFTINGIO_API_KEY != '' }}
-    needs: adapter-tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-      - name: Install project
-        run: python -m pip install -e .
       - name: Verify authenticated history and run analysis
-        env:
-          SIFTINGIO_API_KEY: ${{ secrets.SIFTINGIO_API_KEY }}
+        if: env.SIFTINGIO_API_KEY != ''
         run: python scripts/smoke_siftingio_analysis.py
+      - name: Explain skipped live test
+        if: env.SIFTINGIO_API_KEY == ''
+        run: echo "Live test skipped: add SIFTINGIO_API_KEY in repository Actions secrets."

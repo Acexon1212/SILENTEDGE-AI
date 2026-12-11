@@ -1,6 +1,6 @@
 """Deterministic tests for provider-neutral live candle aggregation."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 

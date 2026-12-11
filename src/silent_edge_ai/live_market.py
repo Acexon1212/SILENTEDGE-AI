@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import isfinite
 
+from silent_edge_ai.models import Candle
+
 
 @dataclass(frozen=True)
 class TradeTick:
@@ -45,7 +47,7 @@ class CandleUpdate:
 
     symbol: str
     interval_minutes: int
-    candle: object
+    candle: Candle
     closed: bool
     missing_intervals_before: int = 0
 
@@ -60,9 +62,7 @@ class _CandleState:
     volume: float
     last_tick_time: datetime
 
-    def snapshot(self):
-        from silent_edge_ai.models import Candle
-
+    def snapshot(self) -> Candle:
         return Candle(
             timestamp=self.timestamp,
             open=self.open,

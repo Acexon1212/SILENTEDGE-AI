@@ -53,6 +53,7 @@ def test_pipeline_derives_votes_from_closed_candles_and_waits_without_structure(
     assert result.structure_15m is not None
     assert result.structure_5m is not None
     assert set(result.chart_patterns_by_timeframe) == {"4h", "1h", "15m", "5m"}
+    assert set(result.candlestick_patterns_by_timeframe) == {"4h", "1h", "15m", "5m"}
 
 
 def test_pipeline_rejects_missing_timeframe():

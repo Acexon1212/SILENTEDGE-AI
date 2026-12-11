@@ -158,10 +158,7 @@ class SiftingIOLiveClient:
                         await websocket.send(json.dumps({"op": "ping"}))
                         seconds_since_ping = 0
                     continue
-                try:
-                    tick = parse_siftingio_tick(raw)
-                except SiftingIOLiveError:
-                    raise
+                tick = parse_siftingio_tick(raw)
                 if tick is not None:
                     yield tick
 

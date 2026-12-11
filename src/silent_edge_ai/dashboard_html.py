@@ -31,6 +31,22 @@ def export_experiment_dashboard(
                 "profit_factor": variant["profit_factor"],
                 "positive_folds": variant["positive_folds"],
                 "folds": variant["fold_count"],
+                "max_drawdown": max((fold["max_drawdown"] for fold in variant["folds"]), default=0.0),
+                "equity_curves": [
+                    {
+                        "fold": fold["fold_number"],
+                        "points": [
+                            fold["initial_equity"] + sum(t["net_pnl"] for t in fold["trades"][:index + 1])
+                            for index in range(len(fold["trades"]))
+                        ],
+                        "initial": fold["initial_equity"],
+                    }
+                    for fold in variant["folds"] if fold["trades"]
+                ],
+                "r_multiples": [
+                    trade["r_multiple"]
+                    for fold in variant["folds"] for trade in fold["trades"]
+                ],
             })
 
     payload = json.dumps(rows, allow_nan=False).replace("<", "\\u003c")
@@ -63,7 +79,7 @@ svg{width:100%;height:220px;display:block}.barlabel{fill:var(--muted);font-size:
 <body><main>
 <header><div><h1>SILENT EDGE AI</h1><p>RESEARCH TERMINAL / SAVED EXPERIMENTS</p></div><span class="tag">READ-ONLY · PAPER RESEARCH</span></header>
 <section class="grid" id="metrics"></section>
-<section class="panel"><h2>Net P&amp;L by experiment variant</h2><div id="chart"></div></section>
+<section class="panel"><h2>Net P&amp;L by experiment variant</h2><div id="chart"></div></section>\n<section class="panel"><h2>Out-of-sample equity paths</h2><div id="equity"></div><p class="note">Each line is one independent test fold; folds restart at configured initial equity and are not compounded.</p></section>\n<section class="grid"><div class="panel"><h2>Maximum fold drawdown</h2><div id="drawdown"></div></div><div class="panel"><h2>Trade R-multiple distribution</h2><div id="distribution"></div></div></section>
 <section class="panel"><h2>Experiment records</h2>
 <div class="controls"><input id="search" placeholder="Filter symbol or strategy"><select id="status"><option value="">All sample statuses</option><option>INSUFFICIENT_SAMPLE</option><option>POSITIVE_ACROSS_ALL_FOLDS</option><option>NEGATIVE_ACROSS_ALL_FOLDS</option><option>MIXED_FOLD_RESULTS</option></select></div>
 <div class="tablewrap"><table><thead><tr><th>Date</th><th>Symbol</th><th>Variant</th><th>Status</th><th>Trades</th><th>Net P&amp;L</th><th>Win rate</th><th>Profit factor</th><th>Positive folds</th></tr></thead><tbody id="records"></tbody></table></div>
@@ -100,7 +116,32 @@ function render(){
  document.getElementById('empty').hidden=filtered.length!==0;
  draw(filtered);
 }
-function draw(rows){
+
+function drawEquity(rows){
+ const el=document.getElementById('equity');el.innerHTML='';
+ const paths=rows.flatMap(x=>x.equity_curves.map(c=>({label:x.symbol+' '+x.variant+' F'+c.fold,points:[c.initial,...c.points]}))).slice(0,12);
+ if(!paths.length){el.textContent='No saved trade paths yet.';return;}
+ const all=paths.flatMap(p=>p.points),lo=Math.min(...all),hi=Math.max(...all),span=hi-lo||1;
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 900 220');
+ paths.forEach((p,i)=>{const pts=p.points.map((v,k)=>((k/Math.max(1,p.points.length-1))*850+35)+','+(190-(v-lo)/span*165)).join(' ');
+ const line=document.createElementNS('http://www.w3.org/2000/svg','polyline');line.setAttribute('points',pts);line.setAttribute('fill','none');line.setAttribute('stroke',['#8eb8ff','#4b9b82','#c18a55','#b28ad8'][i%4]);line.setAttribute('stroke-width','2');svg.append(line);});
+ el.append(svg);
+}
+function drawDrawdown(rows){
+ const el=document.getElementById('drawdown');el.innerHTML='';
+ if(!rows.length){el.textContent='No saved drawdown data.';return;}
+ const max=Math.max(0,...rows.map(x=>x.max_drawdown));
+ rows.slice(0,8).forEach(x=>{const p=document.createElement('p');p.textContent=x.symbol+' / '+x.variant+': '+pct(x.max_drawdown);el.append(p);});
+}
+function drawDistribution(rows){
+ const el=document.getElementById('distribution');el.innerHTML='';
+ const values=rows.flatMap(x=>x.r_multiples).filter(Number.isFinite);
+ if(!values.length){el.textContent='No saved trade outcomes yet.';return;}
+ const bins=[0,0,0,0,0,0],labels=['≤ -1R','-1 to 0R','0 to 1R','1 to 2R','2 to 3R','> 3R'];
+ values.forEach(v=>{const i=v<=-1?0:v<0?1:v<1?2:v<2?3:v<3?4:5;bins[i]++;});
+ bins.forEach((n,i)=>{const p=document.createElement('p');p.textContent=labels[i]+': '+n+' trades';el.append(p);});
+}
+\nfunction draw(rows){
  const el=document.getElementById('chart');el.innerHTML='';
  if(!rows.length){el.textContent='No saved results to chart.';return;}
  const width=900,rowH=34,height=Math.max(90,rows.length*rowH+20);

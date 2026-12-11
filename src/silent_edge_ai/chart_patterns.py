@@ -106,6 +106,29 @@ def detect_chart_patterns(
         if low_flat and high_line[0] < 0 and last.close < lower:
             found.append(ChartPattern("DESCENDING_TRIANGLE_BREAKDOWN", -1, last.timestamp, lower))
 
+        # Flag: a measurable impulse precedes a short counter-trend,
+        # approximately parallel consolidation; only the breakout is reported.
+        impulse_start = max(0, min(hs[0].pivot_index, ls[0].pivot_index) - 20)
+        impulse_end = min(hs[0].pivot_index, ls[0].pivot_index)
+        if impulse_end > impulse_start + 2:
+            impulse = candles[impulse_end - 1].close - candles[impulse_start].close
+            prior_ranges = [
+                candle.high - candle.low
+                for candle in candles[impulse_start:impulse_end]
+            ]
+            average_prior_range = sum(prior_ranges) / len(prior_ranges)
+            strong_impulse = abs(impulse) >= 2.5 * average_prior_range
+            countertrend = (
+                impulse > 0 and high_line[0] < 0 and low_line[0] < 0
+            ) or (
+                impulse < 0 and high_line[0] > 0 and low_line[0] > 0
+            )
+            if strong_impulse and countertrend and parallel:
+                if impulse > 0 and last.close > upper:
+                    found.append(ChartPattern("BULL_FLAG_BREAKOUT", 1, last.timestamp, upper))
+                elif impulse < 0 and last.close < lower:
+                    found.append(ChartPattern("BEAR_FLAG_BREAKDOWN", -1, last.timestamp, lower))
+
         # Converging boundaries sloping in the same direction.
         if high_line[0] > 0 and low_line[0] > high_line[0] and last.close < lower:
             found.append(ChartPattern("RISING_WEDGE_BREAKDOWN", -1, last.timestamp, lower))

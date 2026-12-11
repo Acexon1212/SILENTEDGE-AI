@@ -15,7 +15,7 @@ from silent_edge_ai.archive import import_ohlcvt_csv
 from silent_edge_ai.archive_manager import combine_archive_reports
 from silent_edge_ai.backtest import BacktestConfig
 from silent_edge_ai.instruments import MarketCategory
-from silent_edge_ai.signals import EvidenceGroup, SIGNAL_CONFIGS
+from silent_edge_ai.signals import SIGNAL_CONFIGS, EvidenceGroup
 from silent_edge_ai.strategy_experiments import run_strategy_experiments
 
 TIMEFRAMES = ("5m", "15m", "1h", "4h")

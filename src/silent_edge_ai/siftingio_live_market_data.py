@@ -229,6 +229,7 @@ class SiftingIOLiveClient:
         engine = aggregator or LiveCandleAggregator(intervals_minutes=(5, 15, 60))
         hourly_groups: dict[tuple[str, datetime], dict[datetime, Any]] = {}
         first_closed: set[tuple[str, int]] = set()
+        discard_next_closed: set[tuple[str, int]] = set()
         async for tick in self.stream_ticks():
             for update in engine.ingest(tick):
                 key = (update.symbol, update.interval_minutes)
@@ -240,21 +241,25 @@ class SiftingIOLiveClient:
                 if key not in first_closed:
                     first_closed.add(key)
                     continue
+                if key in discard_next_closed:
+                    discard_next_closed.remove(key)
+                    continue
+                if update.missing_intervals_before:
+                    discard_next_closed.add(key)
+                    if update.interval_minutes == 60:
+                        window_seconds = (
+                            int(update.candle.timestamp.timestamp()) // 14400 * 14400
+                        )
+                        window_start = datetime.fromtimestamp(window_seconds, tz=UTC)
+                        hourly_groups.pop((update.symbol, window_start), None)
+                    yield update
+                    continue
                 if update.interval_minutes != 60:
                     yield update
                     continue
 
                 # Keep the completed 1h candle visible to downstream analysis.
                 yield update
-                if update.missing_intervals_before:
-                    hourly_groups.pop(
-                        (update.symbol, datetime.fromtimestamp(
-                            int(update.candle.timestamp.timestamp()) // 14400 * 14400,
-                            tz=UTC,
-                        )),
-                        None,
-                    )
-                    continue
 
                 hour = update.candle.timestamp
                 window_seconds = int(hour.timestamp()) // 14400 * 14400

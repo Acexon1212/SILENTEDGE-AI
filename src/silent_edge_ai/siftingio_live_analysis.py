@@ -53,8 +53,8 @@ class SiftingIOLiveAnalyzer:
         history_limit: int = 1000,
         status_callback: Callable[[str], None] | None = None,
     ) -> None:
-        if history_limit < 200:
-            raise ValueError("history_limit must be at least 200")
+        if not 200 <= history_limit <= 2000:
+            raise ValueError("history_limit must be between 200 and 2000")
         self.rest_client = rest_client or SiftingIOClient()
         self.stream_client = stream_client or SiftingIOLiveClient()
         self.symbols = tuple(symbols)

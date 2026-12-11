@@ -30,7 +30,7 @@ def test_session_rejects_mismatched_data():
 
 def test_session_config_validates_hours():
     with pytest.raises(ValueError, match="between 0 and 23"):
-        SessionConfig(london_start=24)
+        SessionConfig(asian_range_start=24)
 
 
 def test_fx_weekend_closure_uses_new_york_clock():

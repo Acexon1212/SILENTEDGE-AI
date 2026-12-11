@@ -1,0 +1,45 @@
+name: Build BTCUSD historical archive
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_date:
+        description: "UTC start date (YYYY-MM-DD)"
+        required: true
+        default: "2020-01-01"
+        type: string
+      end_date:
+        description: "UTC end date, exclusive (YYYY-MM-DD)"
+        required: true
+        default: "2026-12-11"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fetch-btcusd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out foundation
+        uses: actions/checkout@v4
+        with:
+          ref: foundation
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Fetch real Bitfinex BTCUSD candles
+        run: >-
+          python scripts/fetch_bitfinex_btcusd_history.py
+          --start "${{ inputs.start_date }}"
+          --end "${{ inputs.end_date }}"
+          --output data/archives/bitfinex
+      - name: Upload four CSV files and source manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: BTCUSD-Bitfinex-Historical-CSV
+          path: data/archives/bitfinex/
+          if-no-files-found: error
+          retention-days: 30

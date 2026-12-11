@@ -113,3 +113,33 @@ On Windows, activate the environment with `.venv\\Scripts\\activate`.
 7. Do not claim profitability without robust, reproducible evidence.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the system design.
+
+
+## Kraken historical-data integration (bounded research)
+
+`silent_edge_ai.history.fetch_kraken_multi_timeframe_history()` fetches the
+latest closed 4H, 1H, 15M and 5M candles from Kraken's public, read-only OHLC
+endpoint for BTC/USD, ETH/USD and SOL/USD. The provider pair mapping is explicit
+(BTC/USD to Kraken's XBTUSD, ETH/USD to ETHUSD, and SOL/USD to SOLUSD).
+Unsupported instruments are rejected rather than silently mapped to a
+different market.
+
+**Important data limit:** Kraken's OHLC endpoint returns at most the latest
+720 candles per requested interval. This integration is therefore a recent
+history snapshot, not an unlimited historical archive or a source of deep
+multi-year backtest data. It excludes the currently forming candle, checks
+timestamps and closed-candle boundaries, and fetches timeframes sequentially.
+A production research run should record the snapshot time and account for
+possible gaps or provider outages.
+
+`run_kraken_research_backtest()` connects that snapshot to the causal
+4H/1H/15M/5M signal adapter and the existing single-instrument simulator.
+The caller must explicitly provide `BacktestConfig`, including full spread
+in price units, slippage fraction and per-side commission fraction. Kraken
+OHLC candles do not establish a user's actual trading fees or executable
+spread; no cost values are inferred. The result includes the fetched snapshot,
+number of generated setups and backtest metrics.
+
+This integration currently covers Kraken crypto pairs only. It does not
+provide forex, metals or index data, does not create an unlimited archive,
+does not perform portfolio-level simulation, and does not place orders.

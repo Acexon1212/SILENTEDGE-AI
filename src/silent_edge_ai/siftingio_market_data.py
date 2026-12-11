@@ -132,7 +132,7 @@ class SiftingIOClient:
             "start": start.astimezone(UTC).isoformat().replace("+00:00", "Z"),
             "interval": interval,
             "limit": str(limit),
-            "order": "asc",
+            "order": "desc",
         }
         if end is not None:
             params["end"] = end.astimezone(UTC).isoformat().replace("+00:00", "Z")

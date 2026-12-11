@@ -1,4 +1,6 @@
+import json
 from datetime import UTC, datetime
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -43,3 +45,45 @@ def test_four_hour_aggregation_rejects_missing_middle_hour():
     start -= start % 14400
     hourly = [candle(start + i * 3600) for i in (0, 1, 3)]
     assert SiftingIOClient.derive_four_hour(hourly) == []
+
+
+
+def test_historical_request_uses_latest_first_order_and_returns_chronological(monkeypatch):
+    import silent_edge_ai.siftingio_market_data as market_data
+
+    captured = {}
+
+    class Response:
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self):
+            return json.dumps({
+                "data": [
+                    {"t": 1797000300000, "o": 2, "h": 3, "l": 1, "c": 2.5, "v": 4},
+                    {"t": 1797000000000, "o": 1, "h": 2, "l": 0.5, "c": 1.5, "v": 3},
+                ],
+                "meta": {},
+            }).encode()
+
+    def fake_urlopen(request, timeout):
+        captured["params"] = parse_qs(urlparse(request.full_url).query)
+        return Response()
+
+    monkeypatch.setattr(market_data, "urlopen", fake_urlopen)
+    monkeypatch.setattr(market_data.time, "sleep", lambda _seconds: None)
+    client = SiftingIOClient(api_key="test", request_interval=0)
+    candles = client.historical_candles(
+        "EUR/USD", "5m",
+        start=datetime(2026, 1, 1, tzinfo=UTC),
+        end=datetime(2026, 1, 2, tzinfo=UTC),
+        limit=2,
+        max_pages=1,
+    )
+    assert captured["params"]["order"] == ["desc"]
+    assert candles[0].timestamp < candles[1].timestamp

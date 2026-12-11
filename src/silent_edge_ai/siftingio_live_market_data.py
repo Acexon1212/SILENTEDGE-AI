@@ -139,7 +139,8 @@ class SiftingIOLiveClient:
                 raise SiftingIOLiveError("SiftingIO authentication acknowledgement timed out or was invalid") from exc
             if auth_frame.get("f") == "error":
                 raise SiftingIOLiveError(
-                    f"SiftingIO authentication failed: {auth_frame.get('code', 'unknown')}"
+                    f"SiftingIO authentication failed: {auth_frame.get('code', 'unknown')}",
+                    code=str(auth_frame.get("code", "unknown")),
                 )
             if auth_frame.get("f") != "ack" or auth_frame.get("op") != "auth":
                 raise SiftingIOLiveError("SiftingIO did not acknowledge authentication")

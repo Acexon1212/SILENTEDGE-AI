@@ -5,6 +5,7 @@ import pytest
 
 from silent_edge_ai.archive_manager import HistoricalDataset
 from silent_edge_ai.backtest import BacktestConfig, BacktestResult
+from silent_edge_ai.experiment_registry import ExperimentRegistry
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.models import Candle
 from silent_edge_ai.research_dashboard import build_experiment_dashboard
@@ -16,7 +17,6 @@ from silent_edge_ai.walk_forward import (
     WalkForwardBacktestFold,
     WalkForwardBacktestReport,
 )
-from silent_edge_ai.experiment_registry import ExperimentRegistry
 
 
 def sample_inputs():

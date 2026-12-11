@@ -36,8 +36,8 @@ def test_displacement_velocity_is_body_divided_by_atr():
             (swing,),
             (StructureEvent(
                 "LIQUIDITY_SWEEP", "BULLISH", 99.0,
-                datetime(2025, 12, 31, 23, 59, tzinfo=UTC), 0,
-                datetime(2025, 12, 31, 23, 58, tzinfo=UTC),
+                datetime(2025, 12, 31, 23, 45, tzinfo=UTC), 0,
+                datetime(2025, 12, 31, 23, 44, tzinfo=UTC),
             ),),
             (),
         ),

@@ -185,6 +185,7 @@ class DashboardState:
             "sessions": list(analysis.active_sessions),
             "market_status": analysis.market_status,
             "market_status_reason": analysis.market_status_reason,
+            "setup_sequence_status": analysis.setup_sequence_status,
             "liquidity": asdict(analysis.liquidity_intelligence),
         }
         with self.lock:

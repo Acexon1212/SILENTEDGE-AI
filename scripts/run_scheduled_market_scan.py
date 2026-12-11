@@ -65,7 +65,7 @@ def _scan_okx() -> tuple[str, list[dict[str, Any]]]:
 def _scan_siftingio() -> tuple[str, list[dict[str, Any]]]:
     from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer
 
-    analyzer = SiftingIOLiveAnalyzer(history_limit=300)
+    analyzer = SiftingIOLiveAnalyzer(history_limit=2000)
     analyzer.bootstrap()
     return "SiftingIO", [
         _serialize_update("SiftingIO", analyzer._analyze(symbol, initial=True))

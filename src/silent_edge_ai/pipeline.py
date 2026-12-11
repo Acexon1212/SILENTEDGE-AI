@@ -82,6 +82,7 @@ class MarketAnalysis:
     latest_chart_patterns: tuple[str, ...]
     chart_patterns_by_timeframe: Mapping[str, tuple[str, ...]]
     liquidity_intelligence: LiquidityIntelligence
+    setup_sequence_status: str
 
 
 def _validate_series(candles: Sequence[Candle], timeframe: str) -> None:
@@ -530,6 +531,7 @@ def analyze_market(
             for timeframe, patterns in chart_patterns_by_timeframe.items()
         },
         liquidity_intelligence=liquidity_metrics,
+        setup_sequence_status=setup_sequence_status,
     )
 
 
@@ -564,6 +566,19 @@ def rescore_market_analysis(
         structure_stop=structure_stop,
         config=signal_config,
     )
+    if analysis.setup_sequence_status != "SEQUENCE_CONFIRMED":
+        signal = replace(
+            signal,
+            action=SignalAction.WAIT,
+            strength=SignalStrength.NONE,
+            entry=None,
+            stop_loss=None,
+            take_profit_1=None,
+            take_profit_2=None,
+            risk_reward_1=None,
+            risk_reward_2=None,
+            reasons=signal.reasons + (analysis.setup_sequence_status,),
+        )
     if analysis.category == MarketCategory.FOREX and analysis.market_status == "CLOSED":
         signal = replace(
             signal,

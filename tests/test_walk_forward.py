@@ -12,7 +12,13 @@ from silent_edge_ai.walk_forward import run_archive_walk_forward
 
 
 def make_dataset(timeframe, minutes, count=12, symbol="BTC/USD"):
-    start = datetime(2026, 1, 1, tzinfo=UTC)
+    starts = {
+        "4h": datetime(2025, 12, 29, tzinfo=UTC),
+        "1h": datetime(2025, 12, 31, 12, tzinfo=UTC),
+        "15m": datetime(2025, 12, 31, 21, tzinfo=UTC),
+        "5m": datetime(2026, 1, 1, tzinfo=UTC),
+    }
+    start = starts[timeframe]
     candles = tuple(
         Candle(
             timestamp=start + timedelta(minutes=minutes * i),

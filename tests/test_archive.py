@@ -72,3 +72,20 @@ def test_rejects_unsupported_timeframe(tmp_path):
     path = write_csv(tmp_path, "1765454400,100,102,99,101,12,42\n")
     with pytest.raises(ValueError, match="unsupported timeframe"):
         import_ohlcvt_csv(path, symbol="BTC/USD", timeframe="2h")
+
+
+def test_imports_bitfinex_six_column_ohlcv_csv_without_fake_trade_count(tmp_path):
+    path = write_csv(
+        tmp_path,
+        "timestamp,open,high,low,close,volume\\n"
+        "1765454400,100,102,99,101,12.5\\n"
+        "1765454700,101,103,100,102,15.0\\n",
+    )
+    report = import_ohlcvt_csv(path, symbol="BTC/USD", timeframe="5m")
+    assert report.candle_count == 2
+    assert report.candles[0].open == 100
+    assert report.candles[0].high == 102
+    assert report.candles[0].low == 99
+    assert report.candles[0].close == 101
+    assert report.candles[0].volume == 12.5
+    assert report.source_file == "BTCUSD_5.csv"

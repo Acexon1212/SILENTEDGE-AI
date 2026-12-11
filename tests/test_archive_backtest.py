@@ -23,7 +23,7 @@ def dataset(timeframe, symbol="BTC/USD"):
     return HistoricalDataset(
         symbol=symbol,
         timeframe=timeframe,
-        candles=(candle, candle) if False else (candle,),
+        candles=(candle,),
         source_files=(f"{timeframe}.csv",),
         source_sha256=("a" * 64,),
         combined_sha256="b" * 64,

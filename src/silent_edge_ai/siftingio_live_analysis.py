@@ -8,6 +8,7 @@ No orders are placed.
 """
 from __future__ import annotations
 
+import asyncio
 from collections import deque
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -142,7 +143,7 @@ class SiftingIOLiveAnalyzer:
         The gap candle itself is never inserted or analyzed.
         """
         if not self._bootstrapped:
-            await __import__("asyncio").to_thread(self.bootstrap)
+            await asyncio.to_thread(self.bootstrap)
 
         for symbol in self.symbols:
             yield self._analyze(symbol, initial=True)
@@ -158,9 +159,7 @@ class SiftingIOLiveAnalyzer:
                     f"Gap detected for {update.symbol} {timeframe}; "
                     "reloading REST history before resuming analysis"
                 )
-                await __import__("asyncio").to_thread(
-                    self._bootstrap_symbol, update.symbol
-                )
+                await asyncio.to_thread(self._bootstrap_symbol, update.symbol)
                 continue
 
             history = self._history[update.symbol][timeframe]

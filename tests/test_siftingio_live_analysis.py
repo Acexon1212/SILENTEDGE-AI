@@ -27,11 +27,11 @@ def test_closed_only_filter_removes_current_unclosed_bar():
     candles = {
         "5m": [
             Candle(now - timedelta(minutes=10), 1, 2, 0.5, 1.5, 0),
-            Candle(now - timedelta(minutes=5), 1, 2, 0.5, 1.5, 0),
+            Candle(now - timedelta(minutes=2), 1, 2, 0.5, 1.5, 0),
         ],
-        "15m": [Candle(now - timedelta(minutes=15), 1, 2, 0.5, 1.5, 0)],
-        "1h": [Candle(now - timedelta(hours=1), 1, 2, 0.5, 1.5, 0)],
-        "4h": [Candle(now - timedelta(hours=4), 1, 2, 0.5, 1.5, 0)],
+        "15m": [Candle(now - timedelta(minutes=10), 1, 2, 0.5, 1.5, 0)],
+        "1h": [Candle(now - timedelta(minutes=30), 1, 2, 0.5, 1.5, 0)],
+        "4h": [Candle(now - timedelta(hours=3), 1, 2, 0.5, 1.5, 0)],
     }
     filtered = SiftingIOLiveAnalyzer._closed_only(candles, now=now)
     assert len(filtered["5m"]) == 1

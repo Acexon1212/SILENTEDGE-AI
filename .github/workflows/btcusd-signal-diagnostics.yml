@@ -1,5 +1,5 @@
 name: BTCUSD signal-gate diagnostics
-# Runs on foundation changes to keep diagnostics reproducible.
+# Re-run expanded smart-money gate diagnostics on foundation.
 
 on:
   workflow_dispatch:

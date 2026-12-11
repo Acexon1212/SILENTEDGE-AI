@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import replace
 from collections import Counter
 from datetime import timedelta
 from pathlib import Path
@@ -71,6 +72,13 @@ def main() -> None:
     liquidity_vote_components: Counter[str] = Counter()
     liquidity_rr_buckets: Counter[str] = Counter()
     counterfactual_rr: dict[str, Counter[str]] = {str(x): Counter() for x in (1, 1.5, 2, 3, 4)}
+    optional_sm_policy = replace(
+        policy, required_groups=policy.required_groups - {EvidenceGroup.SMART_MONEY}
+    )
+    optional_sm_experiments: dict[str, Counter[str]] = {
+        str(x): Counter() for x in (1, 1.5, 2, 3, 4)
+    }
+    fvg_displacement_experiment: Counter[str] = Counter()
     total = 0
     qualified = 0
     watch = 0
@@ -205,6 +213,63 @@ def main() -> None:
                         "WAIT: unspecified",
                     )
                     counts[reason] += 1
+
+            # Research-only policy variant: Smart Money is supportive, not mandatory.
+            # If raw directional evidence is absent, leave it unavailable.
+            for threshold, counts in optional_sm_experiments.items():
+                hypothetical_votes = dict(analysis.votes)
+                limit = float(threshold)
+                hypothetical_votes[EvidenceGroup.SMART_MONEY] = (
+                    raw_vote if raw_vote is not None
+                    and liquidity.reward_risk_to_liquidity is not None
+                    and liquidity.reward_risk_to_liquidity >= limit
+                    else None
+                )
+                hypothetical = generate_signal(
+                    symbol="BTC/USD", category=MarketCategory.CRYPTO,
+                    votes=hypothetical_votes, entry_price=latest_5m.close,
+                    atr=analysis.timeframes["5m"].atr, config=optional_sm_policy,
+                )
+                counts[hypothetical.action.value.lower()] += 1
+                if hypothetical.strength is SignalStrength.WATCH:
+                    counts["watch_strength"] += 1
+                if hypothetical.action is SignalAction.WAIT:
+                    reason = next(
+                        (item for item in reversed(hypothetical.reasons)
+                         if item.startswith("WAIT:")),
+                        "WAIT: unspecified",
+                    )
+                    counts[reason] += 1
+
+            # FVG experiment: only add structure evidence when a newly confirmed
+            # FVG and same-candle displacement agree directionally.
+            latest_fvg = next(
+                (gap for gap in reversed(analysis.structure_5m.fair_value_gaps)
+                 if gap.candle_index == len(visible["5m"]) - 1), None,
+            )
+            latest_displacement = next(
+                (event for event in reversed(analysis.structure_5m.events)
+                 if event.kind == "DISPLACEMENT"
+                 and event.candle_index == len(visible["5m"]) - 1), None,
+            )
+            fvg_votes = dict(analysis.votes)
+            if (
+                latest_fvg is not None and latest_displacement is not None
+                and latest_fvg.direction == latest_displacement.direction
+                and fvg_votes.get(EvidenceGroup.MARKET_STRUCTURE) is None
+            ):
+                fvg_votes[EvidenceGroup.MARKET_STRUCTURE] = (
+                    1 if latest_fvg.direction == "BULLISH" else -1
+                )
+            fvg_votes[EvidenceGroup.SMART_MONEY] = None
+            fvg_signal = generate_signal(
+                symbol="BTC/USD", category=MarketCategory.CRYPTO,
+                votes=fvg_votes, entry_price=latest_5m.close,
+                atr=analysis.timeframes["5m"].atr, config=optional_sm_policy,
+            )
+            fvg_displacement_experiment[fvg_signal.action.value.lower()] += 1
+            if fvg_signal.strength is SignalStrength.WATCH:
+                fvg_displacement_experiment["watch_strength"] += 1
             for group, vote in analysis.votes.items():
                 group_votes[group.value][
                     "unavailable" if vote is None else
@@ -281,6 +346,8 @@ def main() -> None:
         "liquidity_rr_breakdown": dict(liquidity_rr_buckets),
         "liquidity_vote_component_breakdown": dict(liquidity_vote_components),
         "counterfactual_reward_risk_thresholds": {key: dict(value) for key, value in counterfactual_rr.items()},
+        "optional_smart_money_experiments": {key: dict(value) for key, value in optional_sm_experiments.items()},
+        "fvg_plus_same_candle_displacement_experiment": dict(fvg_displacement_experiment),
         "evidence_vote_counts": {
             group: dict(counts) for group, counts in group_votes.items()
         },
@@ -288,14 +355,15 @@ def main() -> None:
         "buy_score_histogram": dict(buy_score_histogram),
         "sell_score_histogram": dict(sell_score_histogram),
         "directional_score_histogram": dict(directional_score_histogram),
-        "counterfactual_note": "Sensitivity-only: preserves the raw two-condition Smart Money vote and all signal score, coverage, required-group, and risk-level rules; changes only the minimum reward-to-liquidity threshold. These are signal counts, not backtested trades or performance.",
+        "counterfactual_note": "Research-only signal-count experiments. Optional Smart Money variants remove only Smart Money from required_groups; they preserve score, coverage, other required groups and risk-level rules. R:R variants change only the minimum reward-to-liquidity threshold and preserve the raw two-condition Smart Money vote. The FVG variant supplies market-structure evidence only when a newly formed FVG agrees with same-candle displacement, and makes Smart Money optional. These are signal counts, not backtested trades or performance.",
         "method": (
             "Same causal closed-candle analyze_market pipeline; decisions restricted "
             "to the final requested out-of-sample folds; max 2000 visible candles "
             "per timeframe. No thresholds changed and no orders submitted."
         ),
         "limitations": [
-            "This measures the current rule gates, not strategy profitability.",
+            "This measures policy sensitivity, not strategy profitability or execution quality.",
+            "The FVG experiment is a narrowly defined research hypothesis, not a validated production rule.",
             "Historical diagnostic results do not predict future performance.",
         ],
     }

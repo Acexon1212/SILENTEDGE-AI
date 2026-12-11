@@ -1,6 +1,7 @@
 """Expanding-window walk-forward evaluation for offline archive datasets."""
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -94,18 +95,27 @@ def run_archive_walk_forward(
         initial_train_size=initial_train_size,
         test_size=test_size,
     )
+    close_times = {
+        timeframe: tuple(
+            candle.timestamp + _TIMEFRAME_DURATIONS[timeframe]
+            for candle in datasets_by_timeframe[timeframe].candles
+        )
+        for timeframe in REQUIRED_TIMEFRAMES
+    }
     folds: list[WalkForwardBacktestFold] = []
     for partition in partitions:
         test_start = partition.testing[0].timestamp
         test_end = partition.testing[-1].timestamp + _TIMEFRAME_DURATIONS["5m"]
-        histories = {
-            timeframe: tuple(
-                candle
-                for candle in datasets_by_timeframe[timeframe].candles
-                if candle.timestamp + _TIMEFRAME_DURATIONS[timeframe] <= test_end
-            )
-            for timeframe in REQUIRED_TIMEFRAMES
-        }
+        histories = {}
+        for timeframe in REQUIRED_TIMEFRAMES:
+            dataset_candles = datasets_by_timeframe[timeframe].candles
+            end_index = bisect_right(close_times[timeframe], test_end)
+            # Keep only the rolling indicator history plus the complete 5m
+            # test window. The former implementation rescanned every archive
+            # candle for every fold, despite the bounded history requirement.
+            retained = max_history_candles + (test_size if timeframe == "5m" else 0)
+            start_index = max(0, end_index - retained)
+            histories[timeframe] = dataset_candles[start_index:end_index]
         if any(not histories[timeframe] for timeframe in REQUIRED_TIMEFRAMES):
             continue
 

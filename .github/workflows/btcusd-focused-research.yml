@@ -75,11 +75,7 @@ jobs:
       - name: Diagnose trend-continuation gates
         env:
           TEST_DAYS: ${{ inputs.test_days || 30 }}
-        run: |
-          python scripts/diagnose_btcusd_trend_gates.py \\
-            --archive-dir data/archives/bitfinex \\
-            --output data/research/btcusd-focused/trend-diagnostics.json \\
-            --test-days "$TEST_DAYS"
+        run: python scripts/diagnose_btcusd_trend_gates.py --archive-dir data/archives/bitfinex --output data/research/btcusd-focused/trend-diagnostics.json --test-days "$TEST_DAYS"
       - name: Upload focused research report
         uses: actions/upload-artifact@v4
         with:

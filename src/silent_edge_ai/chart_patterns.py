@@ -86,8 +86,10 @@ def detect_chart_patterns(
         low_flat = _flat(low_line[0], span, scale, tolerance)
         parallel = abs(high_line[0] - low_line[0]) * span <= scale * tolerance
 
-        if parallel and not high_flat and not low_flat:
-            if high_line[0] > 0 and low_line[0] > 0:
+        if parallel:
+            if high_flat and low_flat:
+                name = "HORIZONTAL_CHANNEL"
+            elif high_line[0] > 0 and low_line[0] > 0:
                 name = "ASCENDING_CHANNEL"
             elif high_line[0] < 0 and low_line[0] < 0:
                 name = "DESCENDING_CHANNEL"
@@ -97,11 +99,6 @@ def detect_chart_patterns(
                 found.append(ChartPattern(name + "_BREAKOUT", 1, last.timestamp, upper))
             elif name and last.close < lower:
                 found.append(ChartPattern(name + "_BREAKDOWN", -1, last.timestamp, lower))
-            elif name == "" and high_flat and low_flat:
-                if last.close > upper:
-                    found.append(ChartPattern("HORIZONTAL_CHANNEL_BREAKOUT", 1, last.timestamp, upper))
-                elif last.close < lower:
-                    found.append(ChartPattern("HORIZONTAL_CHANNEL_BREAKDOWN", -1, last.timestamp, lower))
 
         # Flat resistance with rising lows; or flat support with falling highs.
         if high_flat and low_line[0] > 0 and last.close > upper:

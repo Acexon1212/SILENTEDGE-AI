@@ -1,4 +1,4 @@
-"""Offline CSV ingestion for long-history Kraken-style OHLCVT archives.
+"""Offline CSV ingestion for historical OHLCV/OHLCVT archives.
 
 The importer reads local files only. It does not download archives, infer
 provider fees, fill missing candles, or modify the source data.
@@ -52,7 +52,7 @@ class ArchiveImportReport:
 def _read_rows(stream: TextIO) -> tuple[list[list[str]], int]:
     rows = list(csv.reader(stream))
     if not rows:
-        raise ValueError("OHLCVT archive is empty")
+        raise ValueError("OHLCV archive is empty")
     first_value = rows[0][0].strip().lower() if rows[0] else ""
     if first_value in _HEADER_NAMES:
         rows = rows[1:]
@@ -68,11 +68,12 @@ def import_ohlcvt_csv(
     symbol: str,
     timeframe: str,
 ) -> ArchiveImportReport:
-    """Import a Kraken-style CSV with time, OHLC, volume and optional count.
+    """Import a CSV with timestamp, OHLC, volume and optional trade count.
 
     Headerless seven-column OHLCVT rows and equivalent headed CSV files are
-    accepted. Timestamps are Unix seconds marking candle interval opens.
-    Missing intervals are reported, never synthesized or forward-filled.
+    accepted. Six-column OHLCV rows are also supported. Timestamps are Unix
+    seconds marking candle interval opens. Missing intervals are reported,
+    never synthesized or forward-filled.
     """
     normalized_symbol = symbol.strip().upper()
     if not normalized_symbol:
@@ -90,7 +91,7 @@ def import_ohlcvt_csv(
 
     rows, first_line = _read_rows(io.StringIO(text))
     if not rows:
-        raise ValueError("OHLCVT archive contains a header but no data rows")
+        raise ValueError("OHLCV archive contains a header but no data rows")
 
     candles: list[Candle] = []
     interval = timedelta(minutes=TIMEFRAME_MINUTES[timeframe])
@@ -111,7 +112,7 @@ def import_ohlcvt_csv(
                 volume=float(row[5]),
             )
         except (TypeError, ValueError, OverflowError) as exc:
-            raise ValueError(f"line {line_number}: invalid OHLCVT row: {exc}") from exc
+            raise ValueError(f"line {line_number}: invalid OHLCV row: {exc}") from exc
 
         if candles:
             previous = candles[-1]

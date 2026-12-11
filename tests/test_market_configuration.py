@@ -19,8 +19,8 @@ from silent_edge_ai.instruments import (
 
 
 def test_initial_research_instrument_registry():
-    assert len(INSTRUMENTS) == 11
-    assert len(instruments_for(MarketCategory.CRYPTO)) == 3
+    assert len(INSTRUMENTS) == 14
+    assert len(instruments_for(MarketCategory.CRYPTO)) == 6
     assert len(instruments_for(MarketCategory.FOREX)) == 3
     assert len(instruments_for(MarketCategory.METALS)) == 2
     assert len(instruments_for(MarketCategory.INDICES)) == 3
@@ -28,6 +28,13 @@ def test_initial_research_instrument_registry():
 
 def test_crypto_has_continuous_session_model():
     assert get_instrument("BTC/USD").session_model == SessionModel.CONTINUOUS_24_7
+    assert get_instrument("BTC/USDT").session_model == SessionModel.CONTINUOUS_24_7
+
+
+def test_usd_and_usdt_pairs_are_distinct_instruments():
+    assert get_instrument("BTC/USD").symbol != get_instrument("BTC/USDT").symbol
+    assert get_instrument("ETH/USDT").symbol == "ETH/USDT"
+    assert get_instrument("SOL/USDT").symbol == "SOL/USDT"
 
 
 def test_indices_require_exchange_defined_hours():

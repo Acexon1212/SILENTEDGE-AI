@@ -6,7 +6,7 @@ from itertools import pairwise
 from silent_edge_ai.biquote_market_data import BiQuotePublicClient
 from silent_edge_ai.instruments import get_instrument
 from silent_edge_ai.models import Candle
-from silent_edge_ai.pipeline import MarketAnalysis, REQUIRED_TIMEFRAMES, analyze_market
+from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES, MarketAnalysis, analyze_market
 
 TIMEFRAME_INTERVALS = {"4h": "4h", "1h": "1h", "15m": "15m", "5m": "5m"}
 

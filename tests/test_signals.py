@@ -89,3 +89,18 @@ def test_70_point_signal_with_mandatory_groups_and_coverage():
     assert result.buy_score == 70
     assert result.action == SignalAction.BUY
     assert result.strength == SignalStrength.QUALIFIED
+
+
+
+def test_structural_stop_beyond_maximum_atr_distance_forces_wait():
+    result = generate_signal(
+        symbol="BTC/USD",
+        category=MarketCategory.CRYPTO,
+        votes=all_votes(1),
+        entry_price=100.0,
+        atr=2.0,
+        structure_stop=90.0,
+    )
+    assert result.action == SignalAction.WAIT
+    assert result.entry is None
+    assert any("structural stop is too far" in reason for reason in result.reasons)

@@ -29,6 +29,10 @@ on:
         default: 30
         type: number
 
+concurrency:
+  group: focused-btcusd-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   actions: read
   contents: read

@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import datetime
 
+import silent_edge_ai.pipeline as market_pipeline
 from silent_edge_ai.backtest import BacktestSetup
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.models import Candle
@@ -140,8 +141,6 @@ def build_focused_setup_builder(
     setup_cache: dict[tuple[str, datetime], BacktestSetup | None],
 ):
     """Return a causal callback; cache each analysis and strategy decision once."""
-    from silent_edge_ai.pipeline import analyze_market
-
     if strategy not in STRATEGIES:
         raise ValueError(f"Unknown focused strategy: {strategy}")
 
@@ -151,7 +150,7 @@ def build_focused_setup_builder(
             return setup_cache[key]
         analysis = analysis_cache.get(decision_time)
         if analysis is None:
-            analysis = analyze_market(
+            analysis = market_pipeline.analyze_market(
                 symbol=symbol,
                 category=category,
                 candles_by_timeframe=visible,

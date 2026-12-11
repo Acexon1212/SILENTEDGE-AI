@@ -1,0 +1,65 @@
+name: BTCUSD signal policy comparison
+
+on:
+  push:
+    branches:
+      - foundation
+    paths:
+      - "scripts/compare_btcusd_signal_policies.py"
+      - ".github/workflows/btcusd-policy-comparison.yml"
+  workflow_dispatch:
+    inputs:
+      archive_run_id:
+        description: "GitHub Actions run ID containing the verified Bitfinex BTC/USD archive"
+        required: true
+        default: "48683336479"
+        type: string
+      test_days:
+        description: "Consecutive one-day out-of-sample folds (1-90)"
+        required: true
+        default: 30
+        type: number
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out foundation
+        uses: actions/checkout@v4
+        with:
+          ref: foundation
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Download verified Bitfinex archive artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: BTCUSD-Bitfinex-Historical-CSV
+          path: data/archives/bitfinex
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.archive_run_id || '48683336479' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install project and research dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Compare signal policies on identical out-of-sample folds
+        env:
+          TEST_DAYS: ${{ inputs.test_days || 30 }}
+        run: |
+          python scripts/compare_btcusd_signal_policies.py \
+            --archive-dir data/archives/bitfinex \
+            --output data/research/btcusd-policy-comparison/comparison.json \
+            --test-days "$TEST_DAYS"
+      - name: Upload policy comparison report
+        uses: actions/upload-artifact@v4
+        with:
+          name: BTCUSD-Bitfinex-Policy-Comparison
+          path: data/research/btcusd-policy-comparison/
+          if-no-files-found: error
+          retention-days: 30

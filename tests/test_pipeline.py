@@ -5,9 +5,14 @@ import pytest
 
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.models import Candle
-from silent_edge_ai.pipeline import _fvg_vote, analyze_market, rescore_market_analysis
+from silent_edge_ai.pipeline import (
+    _fvg_vote,
+    _sequential_setup_vote,
+    analyze_market,
+    rescore_market_analysis,
+)
 from silent_edge_ai.signals import SIGNAL_CONFIGS, EvidenceGroup, SignalAction
-from silent_edge_ai.structure import FairValueGap, StructureAnalysis
+from silent_edge_ai.structure import FairValueGap, StructureAnalysis, StructureEvent
 
 
 def make_candles(count=220, *, rising=True):
@@ -56,6 +61,78 @@ def test_pipeline_derives_votes_from_closed_candles_and_waits_without_structure(
     assert result.structure_5m is not None
     assert set(result.chart_patterns_by_timeframe) == {"4h", "1h", "15m", "5m"}
     assert set(result.candlestick_patterns_by_timeframe) == {"4h", "1h", "15m", "5m"}
+
+
+def test_sequential_setup_requires_fresh_sweep_displacement_then_structure():
+    setup_candles = make_candles(10)
+    confirmation_candles = [
+        replace(row, timestamp=row.timestamp + timedelta(minutes=20))
+        for row in make_candles(10)
+    ]
+    sweep = StructureEvent(
+        "LIQUIDITY_SWEEP", "BULLISH", 99.0,
+        setup_candles[8].timestamp, 8, setup_candles[7].timestamp,
+    )
+    displacement = StructureEvent(
+        "DISPLACEMENT", "BULLISH", 2.0,
+        confirmation_candles[8].timestamp, 8, confirmation_candles[8].timestamp,
+    )
+    bos = StructureEvent(
+        "BOS", "BULLISH", 102.0,
+        confirmation_candles[9].timestamp, 9, confirmation_candles[7].timestamp,
+    )
+    vote, status = _sequential_setup_vote(
+        StructureAnalysis((), (sweep,), ()),
+        StructureAnalysis((), (displacement, bos), ()),
+        setup_candles=setup_candles,
+        confirmation_candles=confirmation_candles,
+    )
+    assert vote == 1
+    assert status == "SEQUENCE_CONFIRMED"
+
+
+def test_sequential_setup_rejects_stale_sweep():
+    setup_candles = make_candles(10)
+    confirmation_candles = [
+        replace(row, timestamp=row.timestamp + timedelta(minutes=20))
+        for row in make_candles(10)
+    ]
+    stale_sweep = StructureEvent(
+        "LIQUIDITY_SWEEP", "BULLISH", 99.0,
+        setup_candles[2].timestamp, 2, setup_candles[1].timestamp,
+    )
+    vote, status = _sequential_setup_vote(
+        StructureAnalysis((), (stale_sweep,), ()),
+        StructureAnalysis((), (), ()),
+        setup_candles=setup_candles,
+        confirmation_candles=confirmation_candles,
+    )
+    assert vote is None
+    assert status == "WAIT: no fresh 15m liquidity sweep"
+
+
+def test_sequential_setup_rejects_displacement_before_sweep():
+    setup_candles = make_candles(10)
+    confirmation_candles = [
+        replace(row, timestamp=row.timestamp + timedelta(minutes=5))
+        for row in make_candles(10)
+    ]
+    sweep = StructureEvent(
+        "LIQUIDITY_SWEEP", "BULLISH", 99.0,
+        setup_candles[8].timestamp, 8, setup_candles[7].timestamp,
+    )
+    old_displacement = StructureEvent(
+        "DISPLACEMENT", "BULLISH", 2.0,
+        confirmation_candles[7].timestamp, 7, confirmation_candles[7].timestamp,
+    )
+    vote, status = _sequential_setup_vote(
+        StructureAnalysis((), (sweep,), ()),
+        StructureAnalysis((), (old_displacement,), ()),
+        setup_candles=setup_candles,
+        confirmation_candles=confirmation_candles,
+    )
+    assert vote is None
+    assert status == "WAIT: no fresh 5m displacement after the 15m sweep"
 
 
 def test_pipeline_rejects_missing_timeframe():

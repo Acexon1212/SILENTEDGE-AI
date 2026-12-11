@@ -21,7 +21,6 @@ from silent_edge_ai.experiment_registry import ExperimentRegistry
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.strategy_experiments import run_strategy_experiments
 
-
 TIMEFRAMES = ("5m", "15m", "1h", "4h")
 TEST_CANDLES = 288  # 288 observed 5m candles; gaps may extend elapsed time.
 

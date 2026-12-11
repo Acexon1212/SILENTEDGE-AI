@@ -146,6 +146,10 @@ class SiftingIOLiveClient:
 
             for operation in siftingio_subscriptions():
                 await websocket.send(json.dumps(operation))
+                self._status(
+                    f"Subscription requested: {operation['product']} "
+                    f"{','.join(operation['symbols'])}"
+                )
 
             seconds_since_ping = 0
             while True:
@@ -157,6 +161,17 @@ class SiftingIOLiveClient:
                     if seconds_since_ping >= 60:
                         await websocket.send(json.dumps({"op": "ping"}))
                         seconds_since_ping = 0
+                    continue
+                try:
+                    control = json.loads(raw)
+                except (TypeError, json.JSONDecodeError):
+                    control = {}
+                if isinstance(control, dict) and control.get("f") == "ack":
+                    if control.get("op") == "subscribe":
+                        self._status(
+                            f"Subscription acknowledged: {control.get('product')} "
+                            f"{','.join(control.get('symbols', []))}"
+                        )
                     continue
                 tick = parse_siftingio_tick(raw)
                 if tick is not None:

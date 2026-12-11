@@ -10,7 +10,7 @@ EXPECTED = {"EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD", "XAG/USD"}
 
 
 async def main() -> int:
-    client = SiftingIOLiveClient()
+    client = SiftingIOLiveClient(status_callback=lambda message: print('SIFTINGIO_WS_STATUS=' + message, flush=True))
     received = {}
 
     async def collect() -> None:

@@ -144,3 +144,4 @@ def test_forex_weekend_calendar_forces_wait():
     assert result.market_status == "CLOSED"
     assert result.signal.action is SignalAction.WAIT
     assert any("market calendar reports" in reason for reason in result.signal.reasons)
+

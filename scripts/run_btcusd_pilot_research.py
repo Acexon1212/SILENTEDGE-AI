@@ -15,9 +15,10 @@ from pathlib import Path
 from silent_edge_ai.archive import import_ohlcvt_csv
 from silent_edge_ai.archive_manager import combine_archive_reports
 from silent_edge_ai.backtest import BacktestConfig
+from silent_edge_ai.dashboard_html import export_experiment_dashboard
 from silent_edge_ai.experiment_registry import ExperimentRegistry
 from silent_edge_ai.instruments import MarketCategory
-from silent_edge_ai.research_workflow import run_archive_experiment_workflow
+from silent_edge_ai.strategy_experiments import run_strategy_experiments
 
 
 TIMEFRAMES = ("5m", "15m", "1h", "4h")
@@ -113,20 +114,27 @@ def main() -> None:
     )
     registry_path = output_dir / "btc_usd_pilot.sqlite"
     registry = ExperimentRegistry(registry_path)
-    result = run_archive_experiment_workflow(
-        {timeframe: [archive_dir / f"BTCUSD_{timeframe}.csv"] for timeframe in TIMEFRAMES},
-        symbol="BTC/USD",
+    report = run_strategy_experiments(
+        datasets,
         category=MarketCategory.CRYPTO,
         backtest_config=backtest_config,
         variants={"baseline": None},
         initial_train_size=initial_train_size,
         test_size=TEST_CANDLES,
-        registry=registry,
-        dashboard_path=output_dir / "btc_usd_pilot_dashboard.html",
         minimum_trades_for_sample_review=30,
         minimum_folds_for_sample_review=3,
     )
-    variant = result.report.variants[0]
+    stored = registry.save(
+        report,
+        datasets_by_timeframe=datasets,
+        category=MarketCategory.CRYPTO,
+        backtest_config=backtest_config,
+    )
+    export_experiment_dashboard(
+        registry,
+        output_dir / "btc_usd_pilot_dashboard.html",
+    )
+    variant = report.variants[0]
     fold_summaries = []
     for fold in variant.report.folds:
         fold_summaries.append({
@@ -165,7 +173,7 @@ def main() -> None:
         },
         "four_hour_bars_verified_against_hourly": verified_4h_bars,
         "experiment": {
-            "symbol": result.report.symbol,
+            "symbol": report.symbol,
             "variant": variant.name,
             "sample_status": variant.sample_status,
             "folds": fold_summaries,
@@ -191,8 +199,8 @@ def main() -> None:
             "This analysis does not place orders and is not a live trading system.",
             "Historical results do not predict future performance.",
         ],
-        "experiment_id": result.stored_experiment.experiment_id,
-        "experiment_payload_sha256": result.stored_experiment.payload_sha256,
+        "experiment_id": stored.experiment_id,
+        "experiment_payload_sha256": stored.payload_sha256,
     }
     summary_path = output_dir / "btc_usd_pilot_summary.json"
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")

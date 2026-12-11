@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from silent_edge_ai.archive_manager import HistoricalDataset
 from silent_edge_ai.backtest import BacktestConfig, BacktestResult, run_backtest
 from silent_edge_ai.instruments import MarketCategory
-from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES, MarketAnalysis
+from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES
 from silent_edge_ai.pipeline_adapter import build_pipeline_setups
 from silent_edge_ai.signals import SignalConfig
 from silent_edge_ai.validation import chronological_walk_forward_splits

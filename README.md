@@ -262,3 +262,35 @@ label assumptions; do not interpret results produced with incomplete costs as
 realistic performance. This adapter is still single-instrument and does not
 yet provide automated walk-forward performance reporting or portfolio-level
 concurrency.
+
+
+### Archive-driven walk-forward evaluation
+
+`silent_edge_ai.walk_forward.run_archive_walk_forward()` evaluates the
+strategy on successive, non-overlapping future 5-minute test blocks using an
+expanding historical window. Each fold's signal generation is causal: the
+existing multi-timeframe pipeline sees only candles fully closed by that
+decision time. Only setups whose decision closes fall inside the fold's test
+window are passed to the simulator.
+
+Supply the same four assembled datasets (4H, 1H, 15M and 5M), the market
+category, an explicit execution-cost `BacktestConfig`, an initial 5-minute
+training-candle count, and a test-block size. The report provides each fold's
+training/test date boundaries, setup count and independent backtest metrics,
+plus combined out-of-sample trade count, net P&L, win rate and mean fold
+expectancy.
+
+Important interpretation limits:
+
+- Each fold starts again from the configured initial equity. Fold P&L is
+  summarized, not compounded into a continuous portfolio equity curve.
+- The training partition is currently used as historical indicator context;
+  this implementation does not fit a statistical model or optimize strategy
+  parameters on training data.
+- No fold is produced for an incomplete final test block.
+- This remains a single-instrument simulation. It does not yet model
+  cross-market portfolio exposure, broker-grade fills, or verified provider
+  costs.
+- A small number of trades or folds is not sufficient evidence of an edge.
+  Evaluate sample size, regime coverage, costs, drawdown and stability before
+  drawing conclusions.

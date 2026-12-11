@@ -118,6 +118,7 @@ class DashboardState:
                         "size": gap.upper - gap.lower,
                         "size_percent": ((gap.upper - gap.lower) / max(abs(gap.lower), 1e-12)) * 100,
                         "time": iso(gap.time),
+                        "candle_index": gap.candle_index,
                         "age_bars": max(0, len(histories[timeframe]) - 1 - gap.candle_index),
                         "status": _fvg_status(gap, histories[timeframe]),
                         "last_close": histories[timeframe][-1].close,

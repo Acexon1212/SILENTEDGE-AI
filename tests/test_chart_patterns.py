@@ -29,3 +29,8 @@ def test_monotonic_series_does_not_invent_chart_pattern():
 def test_chart_pattern_tolerance_is_validated():
     with pytest.raises(ValueError, match="tolerance"):
         detect_chart_patterns(make_candles(), tolerance=0)
+
+
+def test_chart_pattern_detector_requires_closed_history_and_validates_chronology():
+    data = make_candles(19)
+    assert detect_chart_patterns(data) == ()

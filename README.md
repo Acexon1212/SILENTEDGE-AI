@@ -294,3 +294,31 @@ Important interpretation limits:
 - A small number of trades or folds is not sufficient evidence of an edge.
   Evaluate sample size, regime coverage, costs, drawdown and stability before
   drawing conclusions.
+
+
+### Strategy experiment comparison
+
+`silent_edge_ai.strategy_experiments.run_strategy_experiments()` compares
+named `SignalConfig` policy variants using the same archive datasets,
+walk-forward folds and explicit backtest cost assumptions. Pass a mapping such
+as `{"baseline": None, "alternative": alternative_policy}`; `None` means
+the market category's current default signal policy.
+
+Each result includes a SHA-256 fingerprint of the policy configuration,
+out-of-sample fold report, combined net P&L, trade count, aggregate win rate,
+profit factor, positive-fold count and a sample-status label. The default
+sample-review label requires at least 30 trades and 3 folds; these are
+minimum review thresholds, not statistical proof or a guarantee of adequate
+sample size.
+
+This engine deliberately does not:
+- search parameter combinations automatically;
+- select or promote a winning strategy;
+- change the production signal configuration;
+- claim that the highest observed result will persist.
+
+Use it to compare predeclared hypotheses. Keep a holdout period untouched
+until the research choices are finalized, and account for multiple-comparison
+bias when many variants are tested. A strong result still requires broader
+market-regime coverage, realistic verified execution costs and independent
+replication.

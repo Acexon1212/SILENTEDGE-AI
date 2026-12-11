@@ -89,39 +89,36 @@ The foundation is paper-only. It does not submit real orders, connect to a broke
 
 These are code-level simulation limits, not guarantees of safety or profitability.
 
-## BTC/USD historical archive acquisition
+## BTC/USD historical archive acquisition (phone-friendly)
 
-The first real historical dataset is **Kraken BTC/USD (Kraken pair code
-XBTUSD)**. Kraken publishes native 5-minute, 15-minute, 60-minute and
-240-minute OHLCVT CSVs. The official complete archive covers each market from
-its first Kraken trade through **2026-09-30**; the REST OHLC endpoint alone is
-limited to the latest 720 candles per interval.
+The first research archive uses the **Bitfinex BTC/USD spot market** through its
+public REST candles API. No account, API key, laptop, or large exchange-wide
+ZIP download is required. The GitHub Actions runner fetches data in paginated
+responses (up to 10,000 candles per request) and uploads the resulting files
+as a downloadable workflow artifact.
 
-Download and extract only the four BTC/USD files:
+On a phone, open the repository's **Actions** tab, choose **Build BTCUSD
+historical archive**, tap **Run workflow**, keep branch `foundation`, and
+choose the UTC date range. The default range starts at 2020-01-01. When the run
+finishes, download the artifact named `BTCUSD-Bitfinex-Historical-CSV`.
 
-```bash
-python scripts/download_kraken_btcusd_archive.py
-```
+The artifact contains:
 
-The script downloads Kraken's five-part full archive (approximately 2 GB per
-part), joins it, verifies the published full-ZIP SHA-256, and extracts:
+- `BTCUSD_5m.csv`
+- `BTCUSD_15m.csv`
+- `BTCUSD_1h.csv`
+- `BTCUSD_4h.csv`
+- `manifest.json`
 
-- `data/archives/kraken/BTCUSD_4h.csv`
-- `data/archives/kraken/BTCUSD_1h.csv`
-- `data/archives/kraken/BTCUSD_15m.csv`
-- `data/archives/kraken/BTCUSD_5m.csv`
+The 4-hour candles are aggregated from four consecutive UTC 1-hour candles
+from the same Bitfinex feed. Incomplete 4-hour groups are omitted. Missing
+intervals are not filled with fabricated prices. The manifest records the
+provider, market, date range, retrieval time and candle counts.
 
-The large download requires substantial bandwidth and temporary disk space;
-it is not committed to Git. By default, the script removes the assembled ZIP
-and downloaded parts after extraction. Use `--keep-download` to retain them.
-Kraken rows are headerless Unix-timestamp OHLCVT records. Intervals with no
-trades are absent; the importer reports gaps and never manufactures candles.
-
-After extraction, run the existing archive workflow with the four paths,
-`symbol="BTC/USD"`, and explicit spread, slippage and commission assumptions.
-Do not interpret the resulting backtest as current through December 2026:
-this full archive ends on 2026-09-30. Kraken's quarterly incremental update
-for Q4 2026 is not yet published as of this repository's acquisition plan.
+This is **Bitfinex BTC/USD**, not Kraken BTC/USD. Keep provider identity attached
+to every experiment; do not combine it with Kraken candles as if the feeds were
+identical. The downloader creates CSVs in the cloud runner, and the artifact
+can be retrieved on Android. It does not place orders or connect to a broker.
 
 ## Setup
 

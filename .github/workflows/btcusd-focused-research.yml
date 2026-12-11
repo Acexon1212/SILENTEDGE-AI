@@ -6,7 +6,6 @@ on:
       - foundation
     paths:
       - "scripts/run_focused_btcusd_research.py"
-      - "scripts/diagnose_btcusd_trend_gates.py"
       - "src/silent_edge_ai/research_strategies.py"
       - "src/silent_edge_ai/causal.py"
       - "tests/test_structure.py"
@@ -16,7 +15,6 @@ on:
       - "src/silent_edge_ai/candlestick_patterns.py"
       - "src/silent_edge_ai/chart_patterns.py"
       - "tests/test_research_strategies.py"
-      - ".github/workflows/btcusd-focused-research.yml"
   workflow_dispatch:
     inputs:
       archive_run_id:

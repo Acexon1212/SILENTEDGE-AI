@@ -1,4 +1,5 @@
 """Diagnose trend-continuation gate counts on verified Bitfinex BTC/USD candles."""
+# ruff: noqa: I001, RUF007
 from __future__ import annotations
 import argparse, json
 from bisect import bisect_right

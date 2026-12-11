@@ -35,3 +35,5 @@ jobs:
           python -m ruff check src/silent_edge_ai/biquote_market_data.py src/silent_edge_ai/live_analysis.py scripts/smoke_biquote_market_data.py tests/test_biquote_market_data.py tests/test_live_analysis.py
       - name: Verify live FX and metals quotes and candles
         run: python scripts/smoke_biquote_market_data.py
+      - name: Run live closed-candle analysis across four timeframes
+        run: python scripts/smoke_biquote_analysis.py

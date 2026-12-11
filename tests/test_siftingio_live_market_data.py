@@ -94,3 +94,13 @@ def test_stream_candles_emits_closed_hourly_and_complete_four_hour_bars():
     assert closed_four_hours[0].candle.timestamp == start + timedelta(hours=4)
     assert closed_four_hours[0].candle.open == 5.0
     assert closed_four_hours[0].candle.close == 8.0
+
+
+
+def test_commodity_spot_frame_uses_documented_symbol_subscription():
+    tick = parse_siftingio_tick(
+        '{"f":"tick","class":"spot","s":"XAGUSD","b":30.1,"a":30.3,"t":1797000000000}'
+    )
+    assert tick is not None
+    assert tick.symbol == "XAG/USD"
+    assert tick.price == pytest.approx(30.2)

@@ -73,7 +73,14 @@ def parse_siftingio_tick(message: str | bytes) -> TradeTick | None:
     product = payload.get("class")
     symbol = payload.get("s")
     reverse = {provider: canonical for canonical, (kind, provider) in SIFTINGIO_PRODUCTS.items()}
-    if symbol not in reverse or SIFTINGIO_PRODUCTS[reverse[symbol]][0] != product:
+    expected_product = SIFTINGIO_PRODUCTS[reverse[symbol]][0] if symbol in reverse else None
+    # The live endpoint currently labels precious-metal spot ticks as "spot",
+    # while its subscription product remains "com".
+    valid_product = (
+        product == expected_product
+        or (expected_product == "com" and product == "spot")
+    )
+    if symbol not in reverse or not valid_product:
         raise SiftingIOLiveError(f"Unexpected SiftingIO {product!r} symbol {symbol!r}")
     try:
         bid = float(payload["b"])

@@ -79,3 +79,48 @@ def test_analyzer_emits_initial_and_closed_five_minute_analysis(monkeypatch):
     assert updates[1].initial is False
     assert updates[1].symbol == "EUR/USD"
     assert calls == ["EUR/USD", "EUR/USD"]
+
+
+
+def test_bootstrap_keeps_successful_symbols_when_another_symbol_fails(monkeypatch):
+    from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveError
+
+    analyzer = SiftingIOLiveAnalyzer(
+        rest_client=object(),
+        stream_client=object(),
+        symbols=("EUR/USD", "GBP/USD"),
+    )
+
+    def bootstrap_symbol(symbol):
+        if symbol == "GBP/USD":
+            raise SiftingIOLiveError("temporary HTTP 503", code="provider_error")
+        analyzer._history[symbol] = {
+            timeframe: deque(make_candles(), maxlen=2000)
+            for timeframe in ("5m", "15m", "1h", "4h")
+        }
+
+    monkeypatch.setattr(analyzer, "_bootstrap_symbol", bootstrap_symbol)
+    analyzer.bootstrap()
+
+    assert analyzer._bootstrapped is True
+    assert "EUR/USD" in analyzer._history
+    assert "GBP/USD" not in analyzer._history
+    assert "temporary HTTP 503" in analyzer.bootstrap_errors["GBP/USD"]
+
+
+def test_bootstrap_fails_when_no_symbol_has_usable_history(monkeypatch):
+    import pytest
+    from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveError
+
+    analyzer = SiftingIOLiveAnalyzer(
+        rest_client=object(),
+        stream_client=object(),
+        symbols=("EUR/USD",),
+    )
+
+    def fail_bootstrap(_symbol):
+        raise SiftingIOLiveError("provider unavailable", code="provider_error")
+
+    monkeypatch.setattr(analyzer, "_bootstrap_symbol", fail_bootstrap)
+    with pytest.raises(SiftingIOLiveError, match="No SiftingIO markets"):
+        analyzer.bootstrap()

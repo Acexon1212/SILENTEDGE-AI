@@ -322,3 +322,43 @@ until the research choices are finalized, and account for multiple-comparison
 bias when many variants are tested. A strong result still requires broader
 market-regime coverage, realistic verified execution costs and independent
 replication.
+
+
+### Persistent experiment registry and research dashboard
+
+`silent_edge_ai.experiment_registry.ExperimentRegistry` stores completed
+strategy experiment reports in a local SQLite database. Each immutable record
+contains the market category, full explicit backtest configuration (including
+spread, slippage and commission assumptions), strategy configuration
+fingerprints, per-fold and per-trade results, and per-timeframe archive
+provenance (source filenames, source hashes, combined hashes, candle counts,
+date ranges and reported gaps). A SHA-256 digest is checked whenever a record
+is loaded. Duplicate experiment IDs are rejected; records are not silently
+overwritten.
+
+Example:
+
+```python
+from silent_edge_ai.experiment_registry import ExperimentRegistry
+
+registry = ExperimentRegistry("research/experiments.sqlite3")
+saved = registry.save(
+    experiment_report,
+    datasets_by_timeframe=archive_datasets,
+    category=MarketCategory.CRYPTO,
+    backtest_config=backtest_config,
+)
+print(saved.experiment_id, saved.payload_sha256)
+```
+
+`silent_edge_ai.research_dashboard.build_experiment_dashboard()` returns
+read-only rows for recent experiments, including variant, sample status,
+trade count, net P&L, win rate, profit factor, positive folds and maximum
+fold drawdown. It intentionally does not rank or promote strategies. An empty
+registry produces an empty dashboard; no sample results are fabricated.
+
+The registry is a local research database, not a hosted dashboard or a
+multi-user service. Back up the SQLite file and retain the original source
+archives. Its digest detects accidental payload changes; it is not a digital
+signature or protection against a malicious party who can rewrite both data
+and digest. Dataset hashes establish file identity, not data accuracy.

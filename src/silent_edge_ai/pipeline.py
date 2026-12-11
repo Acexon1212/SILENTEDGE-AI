@@ -392,9 +392,7 @@ def rescore_market_analysis(
     if structure_vote == 1:
         valid_lows = [
             swing.price for swing in analysis.structure_15m.swings
-            if swing.kind == "LOW" and swing.confirmed_time <=
-            max(swing.confirmed_time for swing in analysis.structure_15m.swings)
-            and swing.price < entry
+            if swing.kind == "LOW" and swing.price < entry
         ]
         structure_stop = valid_lows[-1] if valid_lows else None
     elif structure_vote == -1:

@@ -168,7 +168,7 @@ def main() -> None:
                 "commission_basis_points_per_side": commission * 10_000,
                 "assumption_note": "Illustrative stress input, not a verified Bitfinex fee or live spread.",
             },
-            "cost_scenarios": scenario_results,
+            "variants": [summarize_variant(item) for item in report.variants],
         })
     payload = {
         "status": "COMPLETED",
@@ -190,7 +190,7 @@ def main() -> None:
             "single_position_backtest": True,
         },
         "method": "Same causal closed-candle pipeline, identical chronological OOS folds, next-candle entries, conservative stop-first same-candle handling. Rolling history is bounded to the configured candle count per timeframe. No production rules changed and no orders submitted.",
-        "variants": [summarize_variant(item) for item in report.variants],
+        "cost_scenarios": scenario_results,
         "limitations": [
             "All cost scenarios are illustrative; none is a verified venue execution-cost schedule.",
             "A 30-trade threshold is only a minimum review label, not statistical proof.",

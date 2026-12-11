@@ -143,3 +143,41 @@ number of generated setups and backtest metrics.
 This integration currently covers Kraken crypto pairs only. It does not
 provide forex, metals or index data, does not create an unlimited archive,
 does not perform portfolio-level simulation, and does not place orders.
+
+
+## Offline OHLCVT archive importer
+
+`silent_edge_ai.archive.import_ohlcvt_csv()` imports a local Kraken-style OHLCVT
+CSV file for one explicitly supplied symbol and timeframe. It accepts headerless
+seven-column rows (Unix interval-open time, open, high, low, close, volume,
+trade count) and headed CSV files with a timestamp column named `time`,
+`timestamp`, `unix`, or `unix_time`. The trade-count field is optional and
+is not used in indicator calculations.
+
+The importer validates OHLCV values through the shared `Candle` model,
+rejects malformed rows, duplicate timestamps, out-of-order timestamps and
+timestamp spacing that is not a whole number of the selected timeframe.
+It reports missing intervals rather than fabricating candles, and records a
+SHA-256 digest of the original file for reproducibility. Timestamps are Unix
+seconds marking candle interval opens and are normalized to UTC in the report.
+
+Example:
+
+```python
+from silent_edge_ai.archive import import_ohlcvt_csv
+
+report = import_ohlcvt_csv(
+    "data/BTCUSD_5.csv",
+    symbol="BTC/USD",
+    timeframe="5m",
+)
+print(report.candle_count, report.gap_count, report.missing_candle_count)
+```
+
+This is a local-file importer, not an archive downloader. Users must obtain
+historical files from a legitimate data source and retain the original files.
+The importer currently handles one CSV file per call; combining multiple
+files, detecting overlaps across files, and building a multi-symbol archive
+catalog are separate future steps. No missing candles are interpolated, no
+provider execution costs are inferred, and imported data is not automatically
+treated as verified broker-grade data.

@@ -192,6 +192,7 @@ def analyze_market(
     category: MarketCategory,
     candles_by_timeframe: Mapping[str, Sequence[Candle]],
     signal_config: SignalConfig | None = None,
+    volume_available: bool = True,
 ) -> MarketAnalysis:
     """Analyze 4h/1h context and 15m/5m setup using closed candles only.
 
@@ -244,7 +245,11 @@ def analyze_market(
             else -1 if latest_5m_candle.close < latest_5m_candle.open and body_size >= 1.2 * five_minute.atr
             else 0
         )
-    if five_minute.relative_volume is None or five_minute.session_vwap is None:
+    if (
+        not volume_available
+        or five_minute.relative_volume is None
+        or five_minute.session_vwap is None
+    ):
         volume_vote = None
     elif five_minute.relative_volume >= 1.0 and five_minute.latest_close > five_minute.session_vwap:
         volume_vote = 1
@@ -303,7 +308,9 @@ def analyze_market(
         candles=five_minute_candles,
         structure=structure_5m,
         session=latest_session,
-        relative_volume=five_minute.relative_volume,
+        relative_volume=(
+            five_minute.relative_volume if volume_available else None
+        ),
         atr_value=five_minute.atr,
         rsi_value=five_minute.rsi,
         timeframe_directions=[evidence[key].direction for key in REQUIRED_TIMEFRAMES],

@@ -128,6 +128,8 @@ class SiftingIOLiveAnalyzer:
             symbol=symbol,
             category=get_instrument(symbol).category,
             candles_by_timeframe=data,
+            # The live FX/metals WebSocket supplies quotes, not traded volume.
+            volume_available=False,
         )
         return SiftingIOLiveAnalysisUpdate(
             symbol=symbol,

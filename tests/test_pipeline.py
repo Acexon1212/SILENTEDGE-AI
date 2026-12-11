@@ -106,3 +106,15 @@ def test_rescored_cached_analysis_matches_direct_policy_analysis():
     )
 
     assert cached_result.signal == direct_result.signal
+
+
+
+def test_pipeline_marks_volume_evidence_unavailable_when_provider_has_no_live_volume():
+    result = analyze_market(
+        symbol="EUR/USD",
+        category=MarketCategory.FOREX,
+        candles_by_timeframe=market_data(),
+        volume_available=False,
+    )
+    assert result.votes[EvidenceGroup.VOLUME_LIQUIDITY] is None
+    assert result.liquidity_intelligence.directional_vote is None

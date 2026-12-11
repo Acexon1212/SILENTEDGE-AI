@@ -139,41 +139,41 @@ def main() -> None:
     shared_analysis_cache = {}
     capital_scenarios = (10.0, 50.0)
     for initial_equity in capital_scenarios:
-      for scenario_name, (spread, slippage, commission) in cost_scenarios.items():
-        backtest_config = BacktestConfig(
-            initial_equity=initial_equity,
-            risk_fraction=0.01,
-            spread_price=spread,
-            slippage_fraction=slippage,
-            commission_fraction_per_side=commission,
-            daily_drawdown_limit=0.02,
-        )
-        report = run_strategy_experiments(
-            datasets,
-            category=MarketCategory.CRYPTO,
-            backtest_config=backtest_config,
-            variants=variants,
-            initial_train_size=count - test_candles,
-            test_size=CANDLES_PER_DAY,
-            minimum_trades_for_sample_review=30,
-            minimum_folds_for_sample_review=3,
-            max_history_candles=args.history_candles,
-            analysis_cache=shared_analysis_cache,
-        )
-        scenario_results.append({
-            "starting_balance_usd": initial_equity,
-            "risk_budget_per_trade_usd": initial_equity * backtest_config.risk_fraction,
-            "scenario": scenario_name,
-            "assumptions": {
-                "quoted_spread_usd": spread,
-                "slippage_fraction": slippage,
-                "slippage_basis_points": slippage * 10_000,
-                "commission_fraction_per_side": commission,
-                "commission_basis_points_per_side": commission * 10_000,
-                "assumption_note": "Illustrative stress input, not a verified Bitfinex fee or live spread.",
-            },
-            "variants": [summarize_variant(item, initial_equity) for item in report.variants],
-        })
+        for scenario_name, (spread, slippage, commission) in cost_scenarios.items():
+            backtest_config = BacktestConfig(
+                initial_equity=initial_equity,
+                risk_fraction=0.01,
+                spread_price=spread,
+                slippage_fraction=slippage,
+                commission_fraction_per_side=commission,
+                daily_drawdown_limit=0.02,
+            )
+            report = run_strategy_experiments(
+                datasets,
+                category=MarketCategory.CRYPTO,
+                backtest_config=backtest_config,
+                variants=variants,
+                initial_train_size=count - test_candles,
+                test_size=CANDLES_PER_DAY,
+                minimum_trades_for_sample_review=30,
+                minimum_folds_for_sample_review=3,
+                max_history_candles=args.history_candles,
+                analysis_cache=shared_analysis_cache,
+            )
+            scenario_results.append({
+                "starting_balance_usd": initial_equity,
+                "risk_budget_per_trade_usd": initial_equity * backtest_config.risk_fraction,
+                "scenario": scenario_name,
+                "assumptions": {
+                    "quoted_spread_usd": spread,
+                    "slippage_fraction": slippage,
+                    "slippage_basis_points": slippage * 10_000,
+                    "commission_fraction_per_side": commission,
+                    "commission_basis_points_per_side": commission * 10_000,
+                    "assumption_note": "Illustrative stress input, not a verified Bitfinex fee or live spread.",
+                },
+                "variants": [summarize_variant(item, initial_equity) for item in report.variants],
+            })
     payload = {
         "status": "COMPLETED",
         "market": "BTC/USD spot (tBTCUSD)",

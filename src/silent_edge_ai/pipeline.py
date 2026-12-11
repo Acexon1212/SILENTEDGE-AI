@@ -74,6 +74,9 @@ class MarketAnalysis:
     signal: TradeSignal
     active_sessions: tuple[str, ...]
     latest_candlestick_patterns: tuple[str, ...]
+    candlestick_patterns_by_timeframe: Mapping[str, tuple[str, ...]]
+    market_status: str
+    market_status_reason: str
     latest_chart_patterns: tuple[str, ...]
     chart_patterns_by_timeframe: Mapping[str, tuple[str, ...]]
     liquidity_intelligence: LiquidityIntelligence
@@ -292,6 +295,15 @@ def analyze_market(
         [c.low for c in five_minute_candles],
     )
     latest_session = session_rows[-1]
+    candlestick_patterns_by_timeframe = {
+        timeframe: tuple(
+            pattern.name for pattern in detect_candlestick_patterns(
+                list(candles_by_timeframe[timeframe])
+            )
+            if pattern.index == len(candles_by_timeframe[timeframe]) - 1
+        )
+        for timeframe in REQUIRED_TIMEFRAMES
+    }
     detected_patterns = detect_candlestick_patterns(five_minute_candles)
     recent_patterns = [
         pattern for pattern in detected_patterns
@@ -327,7 +339,8 @@ def analyze_market(
     )
     overlap = latest_session.london_new_york_overlap
     if (
-        not overlap or latest_session.asian_range_high is None
+        latest_session.market_status != "OPEN"
+        or latest_session.asian_range_high is None
         or latest_session.asian_range_low is None
     ):
         session_vote = None
@@ -391,7 +404,10 @@ def analyze_market(
         structure_5m=structure_5m,
         signal=signal,
         active_sessions=latest_session.active_sessions,
+        market_status=latest_session.market_status,
+        market_status_reason=latest_session.market_status_reason,
         latest_candlestick_patterns=tuple(pattern.name for pattern in recent_patterns),
+        candlestick_patterns_by_timeframe=candlestick_patterns_by_timeframe,
         latest_chart_patterns=tuple(pattern.name for pattern in chart_patterns),
         chart_patterns_by_timeframe={
             timeframe: tuple(pattern.name for pattern in patterns)

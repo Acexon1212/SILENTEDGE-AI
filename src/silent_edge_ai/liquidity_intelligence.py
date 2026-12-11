@@ -27,6 +27,8 @@ class LiquidityIntelligence:
     reward_risk_to_liquidity: float | None
     reward_risk_qualified: bool | None
     directional_vote: int | None
+    status: str = "INSUFFICIENT_EVIDENCE"
+    reasons: tuple[str, ...] = ()
 
 
 def _clamp_score(value: float) -> int:
@@ -48,7 +50,8 @@ def analyze_liquidity_intelligence(
         raise ValueError("tolerance must be between 0 and 0.05")
     if not candles:
         return LiquidityIntelligence(None, None, None, None, None, None,
-                                     None, None, None, None, None, None)
+                                     None, None, None, None, None, None,
+                                     "INSUFFICIENT_EVIDENCE", ("No closed candles available",))
 
     latest = candles[-1]
     candle_range = latest.high - latest.low
@@ -174,11 +177,30 @@ def analyze_liquidity_intelligence(
     # The asymmetric setup filter requires at least 4R to a directional
     # liquidity target; unavailable targets remain unavailable, not a pass.
     vote = raw_vote if rr_qualified is True else None
+    diagnostics: list[str] = []
+    if latest_sweep is None:
+        diagnostics.append("NO_RECENT_LIQUIDITY_SWEEP")
+    if displacement is None or displacement < 1.5:
+        diagnostics.append("DISPLACEMENT_NOT_CONFIRMED")
+    if mtf is None:
+        diagnostics.append("MULTI_TIMEFRAME_CONTEXT_INCOMPLETE")
+    elif mtf < 75:
+        diagnostics.append("MULTI_TIMEFRAME_CONFLUENCE_BELOW_75")
+    if rr_qualified is not True:
+        diagnostics.append("LIQUIDITY_TARGET_RR_BELOW_4R_OR_UNAVAILABLE")
+    if vote is None:
+        smart_status = "WAITING_FOR_CONFIRMATION"
+    elif vote == 1:
+        smart_status = "CONFIRMED_BULLISH"
+    elif vote == -1:
+        smart_status = "CONFIRMED_BEARISH"
+    else:
+        smart_status = "CONFLICTING_EVIDENCE"
 
     # RSI is retained as context only; it cannot manufacture a panic event.
     _ = rsi_value
     return LiquidityIntelligence(
         panic, absorption, magnet, magnet_direction,
         inducement_level, inducement_direction, session_trap,
-        displacement, mtf, rr, rr_qualified, vote,
+        displacement, mtf, rr, rr_qualified, vote, smart_status, tuple(diagnostics),
     )

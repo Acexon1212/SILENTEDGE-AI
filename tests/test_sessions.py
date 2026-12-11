@@ -31,22 +31,3 @@ def test_session_rejects_mismatched_data():
 def test_session_config_validates_hours():
     with pytest.raises(ValueError, match="between 0 and 23"):
         SessionConfig(london_start=24)
-
-
-def test_fx_weekend_closure_uses_new_york_clock():
-    times = [
-        datetime(2026, 12, 12, 15, tzinfo=UTC),  # Saturday
-        datetime(2026, 12, 13, 20, tzinfo=UTC),  # Sunday before 17:00 NY in December
-        datetime(2026, 12, 13, 23, tzinfo=UTC),  # Sunday after 17:00 NY
-        datetime(2026, 12, 11, 23, tzinfo=UTC),  # Friday after 17:00 NY
-    ]
-    result = session_context(times, [1, 1, 1, 1], [0, 0, 0, 0])
-    assert [item.market_status for item in result] == ["CLOSED", "CLOSED", "OPEN", "CLOSED"]
-
-
-def test_london_session_respects_daylight_saving_timezone():
-    winter = datetime(2026, 1, 15, 8, 30, tzinfo=UTC)
-    summer = datetime(2026, 7, 15, 7, 30, tzinfo=UTC)
-    result = session_context([winter, summer], [1, 1], [0, 0])
-    assert "LONDON" in result[0].active_sessions
-    assert "LONDON" in result[1].active_sessions

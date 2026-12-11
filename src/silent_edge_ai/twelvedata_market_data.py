@@ -61,13 +61,13 @@ def parse_twelvedata_price_message(
 
     event = payload.get("event")
     if event == "subscribe-status":
-        if payload.get("status") not in (None, "ok"):
-            raise TwelveDataMarketDataError("Subscription was not accepted")
         failed = payload.get("fails") or []
         if failed:
             raise TwelveDataMarketDataError(
                 "Provider rejected symbols: " + ", ".join(map(str, failed))
             )
+        if payload.get("status") not in (None, "ok"):
+            raise TwelveDataMarketDataError("Subscription was not accepted")
         return []
     if event == "heartbeat" or event == "status":
         return []

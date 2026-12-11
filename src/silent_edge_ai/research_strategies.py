@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Any
 
 from silent_edge_ai.backtest import BacktestSetup
 from silent_edge_ai.instruments import MarketCategory
@@ -25,7 +24,7 @@ _BEARISH_PATTERNS = {
 
 
 def _make_setup(
-    analysis: Any,
+    analysis: object,
     candles: tuple[Candle, ...],
     decision_time: datetime,
     direction: int,
@@ -59,7 +58,7 @@ def _latest_event(events: tuple[StructureEvent, ...], kind: str) -> StructureEve
 
 
 def _trend_continuation(
-    analysis: Any, candles: tuple[Candle, ...], decision_time: datetime
+    analysis: object, candles: tuple[Candle, ...], decision_time: datetime
 ) -> BacktestSetup | None:
     four_hour = analysis.timeframes["4h"].direction
     one_hour = analysis.timeframes["1h"].direction
@@ -81,7 +80,7 @@ def _trend_continuation(
 
 
 def _sweep_reversal(
-    analysis: Any, candles: tuple[Candle, ...], decision_time: datetime
+    analysis: object, candles: tuple[Candle, ...], decision_time: datetime
 ) -> BacktestSetup | None:
     events = analysis.structure_5m.events
     sweep = _latest_event(events, "LIQUIDITY_SWEEP")
@@ -107,7 +106,7 @@ def _sweep_reversal(
 
 
 def _range_rejection(
-    analysis: Any, candles: tuple[Candle, ...], decision_time: datetime
+    analysis: object, candles: tuple[Candle, ...], decision_time: datetime
 ) -> BacktestSetup | None:
     one_hour = analysis.timeframes["1h"].direction
     fifteen = analysis.timeframes["15m"].direction
@@ -137,7 +136,7 @@ def build_focused_setup_builder(
     *,
     symbol: str,
     category: MarketCategory,
-    analysis_cache: dict[datetime, Any],
+    analysis_cache: dict[datetime, object],
     setup_cache: dict[tuple[str, datetime], BacktestSetup | None],
 ):
     """Return a causal callback; cache each analysis and strategy decision once."""

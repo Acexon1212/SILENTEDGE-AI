@@ -14,8 +14,17 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from silent_edge_ai.archive import import_ohlcvt_csv
+
 BASE_URL = "https://assets.kraken.com/marketing/institutions/"
 PARTS = tuple(f"Kraken_OHLCVT_Full.zip.part{i:02d}" for i in range(5))
+PART_SHA256 = {
+    PARTS[0]: "12ce809a0cc12c421f9bb871434f71eca8b3c258cb194efae258318a683b9491",
+    PARTS[1]: "7086e1915e79b5157fae05978ca9603da7f918a091652b5fdedda7d7a53d03ee",
+    PARTS[2]: "880fcf84e177e50ca946f3f5cb6d57c721a4950853ca1bf6bdde526896013cc1",
+    PARTS[3]: "3fa1fdfbb94c5a3cc861068a11b5c309502a8ac8da0f4c6f091c5a2968451157",
+    PARTS[4]: "db2c8b80c92a2e09b3f71f464b0b55574bd56c645d2560169dbbe4887b9c00eb",
+}
 EXPECTED_ZIP_SHA256 = (
     "bc273e9027470b07d790a7fa4df9bb43f0dfc527c20c6ecae48402e123e7b1c7"
 )
@@ -47,12 +56,19 @@ def download_archive(work_dir: Path) -> Path:
     part_paths = []
     for filename in PARTS:
         destination = work_dir / filename
+        if destination.exists() and sha256_file(destination) != PART_SHA256[filename]:
+            destination.unlink()
         if not destination.exists():
             url = BASE_URL + filename
-            print(f"Downloading {filename} ...")
+            print(f"Downloading {filename} (about 2 GB) ...")
             urllib.request.urlretrieve(url, destination)
-        if destination.stat().st_size == 0:
-            raise ValueError(f"Downloaded part is empty: {filename}")
+        actual_part_hash = sha256_file(destination)
+        if actual_part_hash != PART_SHA256[filename]:
+            destination.unlink(missing_ok=True)
+            raise ValueError(
+                f"Checksum failed for {filename}; the incomplete file was removed. "
+                "Run the command again to retry."
+            )
         part_paths.append(destination)
 
     print("Joining five archive parts ...")
@@ -121,9 +137,19 @@ def main() -> None:
     archive = download_archive(args.work_dir)
     extracted = extract_btcusd(archive, args.output_dir)
     print("Verified BTC/USD historical files:")
+    timeframe_by_interval = {"240": "4h", "60": "1h", "15": "15m", "5": "5m"}
     for interval in ("240", "60", "15", "5"):
         path = extracted[interval]
-        print(f"  {path} ({path.stat().st_size:,} bytes)")
+        report = import_ohlcvt_csv(
+            path, symbol="BTC/USD", timeframe=timeframe_by_interval[interval]
+        )
+        print(
+            f"  {path}: {report.candle_count:,} candles; "
+            f"{report.first_timestamp.isoformat()} to "
+            f"{report.last_timestamp.isoformat()}; "
+            f"{report.missing_candle_count:,} missing intervals; "
+            f"SHA-256 {report.source_sha256}"
+        )
     print("Source: Kraken OHLCVT; full-history archive through 2026-09-30.")
     print("Rows are native Kraken OHLCVT; gaps are not filled.")
     if not args.keep_download:

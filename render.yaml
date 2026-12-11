@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: silent-edge-ai-dashboard
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: SIFTINGIO_API_KEY
+        sync: false
+      - key: SILENT_EDGE_DASHBOARD_USERNAME
+        sync: false
+      - key: SILENT_EDGE_DASHBOARD_PASSWORD
+        sync: false

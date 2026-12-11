@@ -135,13 +135,13 @@ class DashboardState:
                 for timeframe, rows in histories.items()
             },
             "structures": structures,
-            "candlesticks": list(analysis.latest_candlestick_patterns),
+            "candlesticks": list(analysis.latest_candlestick_patterns),\n            "candlestick_patterns_by_timeframe": {\n                timeframe: list(patterns)\n                for timeframe, patterns in analysis.candlestick_patterns_by_timeframe.items()\n            },
             "chart_patterns": list(analysis.latest_chart_patterns),
             "chart_patterns_by_timeframe": {
                 timeframe: list(patterns)
                 for timeframe, patterns in analysis.chart_patterns_by_timeframe.items()
             },
-            "sessions": list(analysis.active_sessions),
+            "sessions": list(analysis.active_sessions),\n            "market_status": analysis.market_status if hasattr(analysis, "market_status") else None,
             "liquidity": asdict(analysis.liquidity_intelligence),
         }
         with self.lock:

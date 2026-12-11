@@ -7,6 +7,8 @@ on:
     paths:
       - "scripts/compare_btcusd_signal_policies.py"
       - "src/silent_edge_ai/pipeline.py"
+      - "src/silent_edge_ai/backtest.py"
+      - "tests/test_backtest.py"
       - "src/silent_edge_ai/pipeline_adapter.py"
       - "src/silent_edge_ai/walk_forward.py"
       - "src/silent_edge_ai/strategy_experiments.py"

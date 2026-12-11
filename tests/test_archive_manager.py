@@ -18,12 +18,12 @@ def test_combines_sequential_files_and_sorts_them(tmp_path):
     later = make_report(
         tmp_path,
         "later.csv",
-        "1765455000,102,104,101,103,10\\n1765455300,103,105,102,104,11\\n",
+        "1765455000,102,104,101,103,10\n1765455300,103,105,102,104,11\n",
     )
     earlier = make_report(
         tmp_path,
         "earlier.csv",
-        "1765454400,100,102,99,101,8\\n1765454700,101,103,100,102,9\\n",
+        "1765454400,100,102,99,101,8\n1765454700,101,103,100,102,9\n",
     )
     dataset = combine_archive_reports((later, earlier))
     assert dataset.candle_count == 4
@@ -34,31 +34,31 @@ def test_combines_sequential_files_and_sorts_them(tmp_path):
 
 
 def test_counts_gap_across_file_boundary(tmp_path):
-    first = make_report(tmp_path, "a.csv", "1765454400,100,102,99,101,8\\n")
-    second = make_report(tmp_path, "b.csv", "1765455300,103,105,102,104,11\\n")
+    first = make_report(tmp_path, "a.csv", "1765454400,100,102,99,101,8\n")
+    second = make_report(tmp_path, "b.csv", "1765455300,103,105,102,104,11\n")
     dataset = combine_archive_reports((first, second))
     assert dataset.gap_count == 1
     assert dataset.missing_candle_count == 2
 
 
 def test_rejects_overlapping_files(tmp_path):
-    first = make_report(tmp_path, "a.csv", "1765454400,100,102,99,101,8\\n")
+    first = make_report(tmp_path, "a.csv", "1765454400,100,102,99,101,8\n")
     second = make_report(
-        tmp_path, "b.csv", "1765454400,101,103,100,102,9\\n"
+        tmp_path, "b.csv", "1765454400,101,103,100,102,9\n"
     )
     with pytest.raises(ValueError, match="overlap"):
         combine_archive_reports((first, second))
 
 
 def test_rejects_symbol_and_timeframe_mismatch(tmp_path):
-    base = make_report(tmp_path, "a.csv", "1765454400,100,102,99,101,8\\n")
+    base = make_report(tmp_path, "a.csv", "1765454400,100,102,99,101,8\n")
     other_symbol = make_report(
-        tmp_path, "b.csv", "1765454700,101,103,100,102,9\\n", symbol="ETH/USD"
+        tmp_path, "b.csv", "1765454700,101,103,100,102,9\n", symbol="ETH/USD"
     )
     other_timeframe = make_report(
         tmp_path,
         "c.csv",
-        "1765454400,100,102,99,101,8\\n",
+        "1765454400,100,102,99,101,8\n",
         timeframe="1m",
     )
     with pytest.raises(ValueError, match="same symbol"):
@@ -70,6 +70,6 @@ def test_rejects_symbol_and_timeframe_mismatch(tmp_path):
 def test_rejects_empty_input_and_invalid_digest(tmp_path):
     with pytest.raises(ValueError, match="at least one"):
         combine_archive_reports(())
-    report = make_report(tmp_path, "a.csv", "1765454400,100,102,99,101,8\\n")
+    report = make_report(tmp_path, "a.csv", "1765454400,100,102,99,101,8\n")
     with pytest.raises(ValueError, match="SHA-256"):
         combine_archive_reports((replace(report, source_sha256="bad"),))

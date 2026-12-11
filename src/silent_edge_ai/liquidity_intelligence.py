@@ -62,8 +62,11 @@ def analyze_liquidity_intelligence(
     latest_sweep = next(
         (event for event in reversed(structure.events)
          if event.kind == "LIQUIDITY_SWEEP"
-         and event.time < latest.timestamp
-         and latest.timestamp - event.time <= timedelta(minutes=60)),
+         # StructureEvent.time is the 15m candle OPEN. Its sweep is not
+         # confirmed until that candle closes; require confirmation before
+         # the current 5m displacement candle begins.
+         and event.time + timedelta(minutes=15) <= latest.timestamp
+         and latest.timestamp - (event.time + timedelta(minutes=15)) <= timedelta(minutes=60)),
         None,
     )
     panic = None
@@ -177,7 +180,7 @@ def analyze_liquidity_intelligence(
     # can veto a conflict but cannot replace the required sweep.
     sequence_valid = (
         latest_sweep is not None
-        and latest_sweep.time < latest.timestamp
+        and latest_sweep.time + timedelta(minutes=15) <= latest.timestamp
         and displacement is not None
         and displacement >= 1.5
         and sweep_direction is not None
@@ -192,7 +195,7 @@ def analyze_liquidity_intelligence(
     diagnostics: list[str] = []
     if latest_sweep is None:
         diagnostics.append("NO_RECENT_LIQUIDITY_SWEEP")
-    elif latest_sweep.time >= latest.timestamp:
+    elif latest_sweep.time + timedelta(minutes=15) > latest.timestamp:
         diagnostics.append("SWEEP_MUST_PRECEDE_DISPLACEMENT")
     if displacement is None or displacement < 1.5:
         diagnostics.append("DISPLACEMENT_NOT_CONFIRMED")

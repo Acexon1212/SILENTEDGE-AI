@@ -164,14 +164,14 @@ class DashboardState:
         return {
             "product": "SILENT EDGE AI",
             "mode": "READ_ONLY",
-            "provider": "OKX + SiftingIO",
+            "provider": "Kraken + OKX + SiftingIO",
             "status": status,
             "status_message": message,
             "server_time": iso(now),
             "last_update": updated,
             "markets": {symbol: {"tick": ticks.get(symbol), "analysis": analyses.get(symbol)}
                         for symbol in SYMBOLS},
-            "disclaimer": "Analysis only. Crypto uses OKX spot trades; FX/metals use SiftingIO quote midpoints without consolidated traded volume. No orders are placed.",
+            "disclaimer": "Analysis only. BTC/USD, ETH/USD and SOL/USD use Kraken closed-candle REST polling; USDT crypto uses OKX public spot trades; FX/metals use SiftingIO quote midpoints without consolidated traded volume. No orders are placed.",
         }
 
 

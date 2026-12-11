@@ -26,8 +26,8 @@ SYMBOLS = {
     "XAU/USD": ("commodities", "XAUUSD"),
     "XAG/USD": ("commodities", "XAGUSD"),
 }
-INTERVALS = frozenset({"5m", "15m", "1h"})
-INTERVAL_SECONDS = {"5m": 300, "15m": 900, "1h": 3600}
+INTERVALS = frozenset({"1m", "5m", "15m", "1h"})
+INTERVAL_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600}
 
 
 class SiftingIOMarketDataError(RuntimeError):
@@ -166,6 +166,31 @@ class SiftingIOClient:
         return [unique[t] for t in sorted(unique)]
 
     @staticmethod
+    def aggregate_minutes(minutes: list[Candle], interval_seconds: int) -> list[Candle]:
+        """Aggregate only complete, consecutive minute candles on UTC boundaries."""
+        if interval_seconds not in (300, 900):
+            raise ValueError("interval_seconds must be 300 or 900")
+        by_time = {int(c.timestamp.timestamp()): c for c in minutes}
+        result: list[Candle] = []
+        for stamp in sorted(by_time):
+            if stamp % interval_seconds:
+                continue
+            count = interval_seconds // 60
+            group = [by_time.get(stamp + offset * 60) for offset in range(count)]
+            if any(c is None for c in group):
+                continue
+            bars = [c for c in group if c is not None]
+            result.append(Candle(
+                timestamp=bars[0].timestamp,
+                open=bars[0].open,
+                high=max(c.high for c in bars),
+                low=min(c.low for c in bars),
+                close=bars[-1].close,
+                volume=sum(c.volume for c in bars),
+            ))
+        return result
+
+    @staticmethod
     def derive_four_hour(hourly: list[Candle]) -> list[Candle]:
         """Aggregate only four consecutive UTC hourly candles on 4h boundaries."""
         by_time = {int(c.timestamp.timestamp()): c for c in hourly}
@@ -195,7 +220,10 @@ class SiftingIOClient:
             raise ValueError("minimum cannot be below 200 (EMA200 context)")
         end = datetime.now(UTC)
         start = end - timedelta(days=lookback_days)
-        five = self.historical_candles(symbol, "5m", start=start, end=end, limit=page_limit, max_pages=max_pages)
+        # Build 5m bars from the finer 1m history. Some FX/metals feeds return
+        # fewer than 200 native 5m bars even when deeper minute history exists.
+        minute = self.historical_candles(symbol, "1m", start=start, end=end, limit=page_limit, max_pages=max_pages)
+        five = self.aggregate_minutes(minute, 300)
         fifteen = self.historical_candles(symbol, "15m", start=start, end=end, limit=page_limit, max_pages=max_pages)
         hourly = self.historical_candles(symbol, "1h", start=start, end=end, limit=page_limit, max_pages=max_pages)
         four = self.derive_four_hour(hourly)

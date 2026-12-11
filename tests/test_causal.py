@@ -76,7 +76,6 @@ def test_decision_start_skips_training_and_history_is_bounded():
 
     def builder(decision, history):
         observed.append((decision, history["5m"]))
-        return None
 
     build_causal_setups(
         {"5m": data},

@@ -72,7 +72,9 @@ def parse_okx_trade_message(message: str | bytes) -> list[TradeTick]:
     reverse_symbols = {value: key for key, value in OKX_SPOT_INSTRUMENTS.items()}
     if inst_id not in reverse_symbols:
         raise OKXMarketDataError(f"Unexpected OKX instrument: {inst_id}")
-    rows = payload.get("data")
+    if "data" not in payload:
+        return []
+    rows = payload["data"]
     if not isinstance(rows, list):
         raise OKXMarketDataError("OKX trades frame data must be a list")
     ticks: list[TradeTick] = []

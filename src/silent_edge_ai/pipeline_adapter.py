@@ -27,6 +27,7 @@ def build_pipeline_setups(
     decision_timeframe: str = "5m",
     decision_start_time: datetime | None = None,
     max_history_candles: int | None = None,
+    analysis_cache: dict[datetime, MarketAnalysis] | None = None,
 ) -> tuple[BacktestSetup, ...]:
     """Generate research setups from fully closed candles.
 

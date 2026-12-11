@@ -5,6 +5,7 @@ import pytest
 
 from silent_edge_ai.biquote_market_data import BiQuoteMarketDataError, BiQuotePublicClient
 
+
 class StubClient(BiQuotePublicClient):
     def __init__(self, payload):
         super().__init__(base_url="https://example.test")

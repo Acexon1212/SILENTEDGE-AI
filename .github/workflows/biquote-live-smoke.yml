@@ -7,6 +7,7 @@ on:
       - "src/silent_edge_ai/biquote_market_data.py"
       - "src/silent_edge_ai/live_analysis.py"
       - "scripts/smoke_biquote_market_data.py"
+      - "scripts/smoke_biquote_analysis.py"
       - "tests/test_biquote_market_data.py"
       - "tests/test_live_analysis.py"
       - ".github/workflows/biquote-live-smoke.yml"

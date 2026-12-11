@@ -1,12 +1,12 @@
 """Expanding-window walk-forward evaluation for offline archive datasets."""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from silent_edge_ai.archive_manager import HistoricalDataset
-from silent_edge_ai.backtest import BacktestConfig, BacktestResult, run_backtest
+from silent_edge_ai.backtest import BacktestConfig, BacktestResult, BacktestSetup, run_backtest
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES, MarketAnalysis
 from silent_edge_ai.pipeline_adapter import build_pipeline_setups
@@ -31,6 +31,8 @@ class WalkForwardBacktestFold:
     testing_start: datetime
     testing_end: datetime
     setups_count: int
+    buy_setups_count: int
+    sell_setups_count: int
     result: BacktestResult
 
 
@@ -57,6 +59,7 @@ def run_archive_walk_forward(
     signal_config: SignalConfig | None = None,
     max_history_candles: int = 2000,
     analysis_cache: dict[datetime, MarketAnalysis] | None = None,
+    setup_builder: Callable[[datetime, Mapping[str, tuple]], BacktestSetup | None] | None = None,
 ) -> WalkForwardBacktestReport:
     """Evaluate causal strategy signals on successive unseen 5-minute blocks.
 
@@ -106,15 +109,24 @@ def run_archive_walk_forward(
         if any(not histories[timeframe] for timeframe in REQUIRED_TIMEFRAMES):
             continue
 
-        all_causal_setups = build_pipeline_setups(
-            symbol=symbol,
-            category=category,
-            candles_by_timeframe=histories,
-            signal_config=signal_config,
-            decision_start_time=test_start,
-            max_history_candles=max_history_candles,
-            analysis_cache=analysis_cache,
-        )
+        if setup_builder is None:
+            all_causal_setups = build_pipeline_setups(
+                symbol=symbol,
+                category=category,
+                candles_by_timeframe=histories,
+                signal_config=signal_config,
+                decision_start_time=test_start,
+                max_history_candles=max_history_candles,
+                analysis_cache=analysis_cache,
+            )
+        else:
+            from silent_edge_ai.causal import build_causal_setups
+            all_causal_setups = build_causal_setups(
+                histories,
+                setup_builder,
+                decision_start_time=test_start,
+                max_history_candles=max_history_candles,
+            )
         test_setups = tuple(
             setup for setup in all_causal_setups
             if test_start < setup.signal_time <= test_end
@@ -131,6 +143,8 @@ def run_archive_walk_forward(
             testing_start=test_start,
             testing_end=partition.testing[-1].timestamp,
             setups_count=len(test_setups),
+            buy_setups_count=sum(setup.direction == 1 for setup in test_setups),
+            sell_setups_count=sum(setup.direction == -1 for setup in test_setups),
             result=simulation,
         ))
 

@@ -1,0 +1,74 @@
+name: BTCUSD focused strategy research
+
+on:
+  push:
+    branches:
+      - foundation
+    paths:
+      - "scripts/run_focused_btcusd_research.py"
+      - "src/silent_edge_ai/research_strategies.py"
+      - "src/silent_edge_ai/walk_forward.py"
+      - "src/silent_edge_ai/pipeline.py"
+      - "src/silent_edge_ai/structure.py"
+      - "src/silent_edge_ai/candlestick_patterns.py"
+      - "src/silent_edge_ai/chart_patterns.py"
+      - "tests/test_research_strategies.py"
+      - ".github/workflows/btcusd-focused-research.yml"
+  workflow_dispatch:
+    inputs:
+      archive_run_id:
+        description: "Run ID containing the verified Bitfinex BTC/USD archive"
+        required: true
+        default: "48683336479"
+        type: string
+      test_days:
+        description: "Out-of-sample days (1-90)"
+        required: true
+        default: 30
+        type: number
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  focused-research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out foundation
+        uses: actions/checkout@v4
+        with:
+          ref: foundation
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Download verified Bitfinex archive
+        uses: actions/download-artifact@v4
+        with:
+          name: BTCUSD-Bitfinex-Historical-CSV
+          path: data/archives/bitfinex
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.archive_run_id || '48683336479' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install project and research dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Run Python tests
+        run: python -m pytest -q
+      - name: Run cached focused strategy comparison
+        env:
+          TEST_DAYS: ${{ inputs.test_days || 30 }}
+        run: |
+          python scripts/run_focused_btcusd_research.py \
+            --archive-dir data/archives/bitfinex \
+            --output data/research/btcusd-focused/comparison.json \
+            --test-days "$TEST_DAYS"
+      - name: Upload focused research report
+        uses: actions/upload-artifact@v4
+        with:
+          name: BTCUSD-Focused-Strategy-Research
+          path: data/research/btcusd-focused/
+          if-no-files-found: error
+          retention-days: 30

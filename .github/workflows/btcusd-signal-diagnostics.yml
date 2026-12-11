@@ -19,6 +19,7 @@ on:
       - foundation
     paths:
       - ".github/workflows/btcusd-signal-diagnostics.yml"
+      - "scripts/diagnose_btcusd_signal_gates.py"
 
 permissions:
   actions: read

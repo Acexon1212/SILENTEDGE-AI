@@ -1,5 +1,5 @@
 name: BTCUSD signal-gate diagnostics
-# Run RR-threshold sensitivity analysis on the verified archive.
+# Re-run formatted RR-threshold sensitivity analysis.
 
 on:
   workflow_dispatch:

@@ -187,6 +187,39 @@ def _momentum_vote(evidence: TimeframeEvidence) -> int | None:
     return 1 if total > 0 else -1 if total < 0 else 0
 
 
+def _fvg_vote(
+    candles: Sequence[Candle], structure: StructureAnalysis
+) -> int | None:
+    """Return directional evidence only when the latest closed candle reacts at an active FVG.
+
+    A gap is ignored after a close-through invalidation or a full traversal.
+    A bullish reaction must close in the upper half of the zone; bearish is
+    the inverse. This is confluence evidence, never a standalone trigger.
+    """
+    if len(candles) < 3 or not structure.fair_value_gaps:
+        return None
+    latest = candles[-1]
+    reactions: list[int] = []
+    for gap in reversed(structure.fair_value_gaps):
+        later = candles[gap.candle_index + 1:]
+        midpoint = (gap.lower + gap.upper) / 2
+        if gap.direction == "BULLISH":
+            invalidated = any(row.close < gap.lower for row in later)
+            filled = any(row.low <= gap.lower for row in later)
+            interacted = latest.low <= gap.upper and latest.high >= gap.lower
+            if not invalidated and not filled and interacted and latest.close >= midpoint:
+                reactions.append(1)
+        else:
+            invalidated = any(row.close > gap.upper for row in later)
+            filled = any(row.high >= gap.upper for row in later)
+            interacted = latest.high >= gap.lower and latest.low <= gap.upper
+            if not invalidated and not filled and interacted and latest.close <= midpoint:
+                reactions.append(-1)
+        if reactions:
+            break
+    return reactions[0] if reactions else None
+
+
 def _latest_directional_event(
     structure: StructureAnalysis, kinds: set[str]
 ) -> str | None:
@@ -363,6 +396,11 @@ def analyze_market(
         EvidenceGroup.CANDLESTICK: candlestick_vote,
         EvidenceGroup.CHART_PATTERN: chart_vote,
         EvidenceGroup.SMART_MONEY: liquidity_metrics.directional_vote,
+        EvidenceGroup.FAIR_VALUE_GAP: (
+            _fvg_vote(candles_by_timeframe["15m"], structure_15m)
+            if _fvg_vote(candles_by_timeframe["15m"], structure_15m) is not None
+            else _fvg_vote(candles_by_timeframe["5m"], structure_5m)
+        ),
     }
 
     entry = five_minute.latest_close

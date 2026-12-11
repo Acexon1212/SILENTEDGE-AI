@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 
 import pytest
@@ -61,8 +62,7 @@ def test_api_key_is_required(monkeypatch):
         SiftingIOLiveClient()
 
 
-@pytest.mark.asyncio
-async def test_stream_candles_emits_closed_hourly_and_complete_four_hour_bars():
+def test_stream_candles_emits_closed_hourly_and_complete_four_hour_bars():
     from datetime import timedelta
 
     from silent_edge_ai.siftingio_live_market_data import SiftingIOLiveClient
@@ -77,8 +77,11 @@ async def test_stream_candles_emits_closed_hourly_and_complete_four_hour_bars():
                     "EUR/USD", start + timedelta(hours=hour), 1.0 + hour, 0.0
                 )
 
-    client = FixtureClient(api_key="test")
-    updates = [item async for item in client.stream_candles()]
+    async def collect():
+        client = FixtureClient(api_key="test")
+        return [item async for item in client.stream_candles()]
+
+    updates = asyncio.run(collect())
     closed_hours = [
         item for item in updates if item.interval_minutes == 60 and item.closed
     ]

@@ -1,6 +1,6 @@
 """Run one read-only, closed-candle scan across all configured markets.
 
-SiftingIO bootstrap derives 5m bars from complete 1m history, loads up to 2,000 bars, and retries transient provider outages.
+SiftingIO bootstrap derives 5m bars from complete 1m history, falls back to native 5m bars for thin commodity history, and retries transient outages.
 
 This is designed for a short GitHub Actions scheduled run. It bootstraps each
 provider's existing live analyzer, emits the initial analysis for every

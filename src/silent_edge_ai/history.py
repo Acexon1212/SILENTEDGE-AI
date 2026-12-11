@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from types import MappingProxyType
 
 from silent_edge_ai.backtest import BacktestConfig, BacktestResult, run_backtest
@@ -72,7 +73,7 @@ def _validate_closed_history(
         raise ValueError(
             f"Kraken returned more than {KRAKEN_OHLC_MAX_CANDLES} candles for {timeframe}"
         )
-    for previous, current in zip(candles, candles[1:]):
+    for previous, current in pairwise(candles):
         if current.timestamp <= previous.timestamp:
             raise ValueError(f"{timeframe} candles are not strictly chronological")
     if any(candle.timestamp + duration > fetched_at for candle in candles):

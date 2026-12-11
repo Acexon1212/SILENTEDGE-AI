@@ -5,6 +5,7 @@ import pytest
 
 from silent_edge_ai.archive_manager import HistoricalDataset
 from silent_edge_ai.backtest import BacktestConfig, BacktestResult
+from silent_edge_ai.dashboard_html import export_experiment_dashboard
 from silent_edge_ai.experiment_registry import ExperimentRegistry
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.models import Candle
@@ -130,3 +131,24 @@ def test_registry_validates_report_symbol_and_limit(tmp_path):
 def test_empty_dashboard_is_empty(tmp_path):
     registry = ExperimentRegistry(tmp_path / "empty.sqlite3")
     assert build_experiment_dashboard(registry) == ()
+
+
+
+def test_html_dashboard_exports_saved_data_without_external_assets(tmp_path):
+    dataset, report, config = sample_inputs()
+    registry = ExperimentRegistry(tmp_path / "experiments.sqlite3")
+    registry.save(
+        report,
+        datasets_by_timeframe={"5m": dataset},
+        category=MarketCategory.CRYPTO,
+        backtest_config=config,
+    )
+
+    output = export_experiment_dashboard(registry, tmp_path / "site" / "index.html")
+    html = output.read_text(encoding="utf-8")
+    assert output.exists()
+    assert "SILENT EDGE AI" in html
+    assert "BTC/USD" in html
+    assert "INSUFFICIENT_SAMPLE" in html
+    assert "__DATA__" not in html
+    assert "https://" not in html

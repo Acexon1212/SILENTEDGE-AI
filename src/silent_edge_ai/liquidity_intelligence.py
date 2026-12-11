@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 
 from silent_edge_ai.models import Candle
 from silent_edge_ai.sessions import SessionContext
@@ -61,7 +62,8 @@ def analyze_liquidity_intelligence(
     latest_sweep = next(
         (event for event in reversed(structure.events)
          if event.kind == "LIQUIDITY_SWEEP"
-         and 0 <= len(candles) - 1 - event.candle_index <= 3),
+         and event.time < latest.timestamp
+         and latest.timestamp - event.time <= timedelta(minutes=60)),
         None,
     )
     panic = None
@@ -175,7 +177,7 @@ def analyze_liquidity_intelligence(
     # can veto a conflict but cannot replace the required sweep.
     sequence_valid = (
         latest_sweep is not None
-        and latest_sweep.candle_index < len(candles) - 1
+        and latest_sweep.time < latest.timestamp
         and displacement is not None
         and displacement >= 1.5
         and sweep_direction is not None
@@ -190,7 +192,7 @@ def analyze_liquidity_intelligence(
     diagnostics: list[str] = []
     if latest_sweep is None:
         diagnostics.append("NO_RECENT_LIQUIDITY_SWEEP")
-    elif latest_sweep.candle_index >= len(candles) - 1:
+    elif latest_sweep.time >= latest.timestamp:
         diagnostics.append("SWEEP_MUST_PRECEDE_DISPLACEMENT")
     if displacement is None or displacement < 1.5:
         diagnostics.append("DISPLACEMENT_NOT_CONFIRMED")

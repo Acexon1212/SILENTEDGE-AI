@@ -63,7 +63,15 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--archive-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument(
+        "--test-days",
+        type=int,
+        default=1,
+        help="Number of consecutive one-day out-of-sample folds to evaluate (1-90).",
+    )
     args = parser.parse_args()
+    if not 1 <= args.test_days <= 90:
+        raise SystemExit("--test-days must be between 1 and 90")
 
     archive_dir = args.archive_dir
     output_dir = args.output_dir
@@ -97,9 +105,10 @@ def main() -> None:
             raise ValueError(f"{timeframe} manifest count does not match imported CSV")
 
     five_minute_count = datasets["5m"].candle_count
-    if five_minute_count <= TEST_CANDLES + 200:
-        raise ValueError("Not enough 5m candles for the one-day pilot test block")
-    initial_train_size = five_minute_count - TEST_CANDLES
+    total_test_candles = TEST_CANDLES * args.test_days
+    if five_minute_count <= total_test_candles + 200:
+        raise ValueError("Not enough 5m candles for the requested pilot test window")
+    initial_train_size = five_minute_count - total_test_candles
 
     # Reference equity and risk settings are research parameters, not user funds.
     # Zero costs are a frictionless diagnostic because provider execution costs
@@ -173,6 +182,8 @@ def main() -> None:
         },
         "four_hour_bars_verified_against_hourly": verified_4h_bars,
         "experiment": {
+            "test_days_requested": args.test_days,
+            "folds_requested": args.test_days,
             "symbol": report.symbol,
             "variant": variant.name,
             "sample_status": variant.sample_status,
@@ -193,7 +204,7 @@ def main() -> None:
             "cost_model": "FRICTIONLESS_DIAGNOSTIC_ONLY",
         },
         "limitations": [
-            "One final block of 288 observed 5m candles is a pilot, not statistical validation; data gaps can extend its elapsed time.",
+            f"{args.test_days} consecutive one-day folds are still a limited sample, not statistical validation; missing intervals can extend fold durations.",
             "Zero spread, slippage, and commission are not realistic execution assumptions.",
             "The sample-status label is insufficient until the configured trade and fold thresholds are met.",
             "This analysis does not place orders and is not a live trading system.",
@@ -211,6 +222,7 @@ def main() -> None:
         "gap_intervals": {key: value.gap_count for key, value in datasets.items()},
         "verified_4h_bars": verified_4h_bars,
         "pilot_test_candles": variant.report.total_test_candles,
+        "folds": variant.fold_count,
         "trades": variant.report.total_trades,
         "sample_status": variant.sample_status,
         "summary": str(summary_path),

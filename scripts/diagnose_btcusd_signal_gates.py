@@ -16,7 +16,7 @@ from silent_edge_ai.archive_manager import combine_archive_reports
 from silent_edge_ai.causal import build_causal_setups
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES, analyze_market
-from silent_edge_ai.signals import SIGNAL_CONFIGS, EvidenceGroup, SignalAction
+from silent_edge_ai.signals import SIGNAL_CONFIGS, EvidenceGroup, SignalAction, SignalStrength, generate_signal
 from silent_edge_ai.validation import chronological_walk_forward_splits
 
 TIMEFRAMES = ("5m", "15m", "1h", "4h")
@@ -64,6 +64,7 @@ def main() -> None:
     smart_money_gates: Counter[str] = Counter()
     liquidity_vote_components: Counter[str] = Counter()
     liquidity_rr_buckets: Counter[str] = Counter()
+    counterfactual_rr: dict[str, Counter[str]] = {str(x): Counter() for x in (1, 1.5, 2, 3, 4)}
     total = 0
     qualified = 0
     watch = 0
@@ -130,6 +131,74 @@ def main() -> None:
                 "liquidity_magnet_present" if liquidity.liquidity_magnet is not None
                 else "liquidity_magnet_absent"
             ] += 1
+            directional_votes = []
+            latest_5m = visible["5m"][-1]
+            latest_sweep = next(
+                (event for event in reversed(analysis.structure_5m.events)
+                 if event.kind == "LIQUIDITY_SWEEP"
+                 and event.candle_index == len(visible["5m"]) - 1),
+                None,
+            )
+            if latest_sweep is not None:
+                directional_votes.append(
+                    1 if latest_sweep.direction == "BULLISH" else -1
+                )
+            if liquidity.session_trap_direction is not None:
+                directional_votes.append(liquidity.session_trap_direction)
+            if (
+                liquidity.displacement_velocity_atr is not None
+                and liquidity.displacement_velocity_atr >= 1.5
+            ):
+                directional_votes.append(
+                    1 if latest_5m.close > latest_5m.open else -1
+                )
+            directions = [
+                analysis.timeframes[key].direction
+                for key in REQUIRED_TIMEFRAMES
+            ]
+            if (
+                liquidity.mtf_confluence is not None
+                and liquidity.mtf_confluence >= 75
+            ):
+                directional_votes.append(
+                    1 if directions.count(1) > directions.count(-1) else -1
+                )
+            raw_sum = sum(directional_votes)
+            raw_vote = (
+                1 if raw_sum > 0 and len(directional_votes) >= 2
+                else -1 if raw_sum < 0 and len(directional_votes) >= 2
+                else 0 if directional_votes and raw_sum == 0
+                else None
+            )
+            liquidity_vote_components[
+                "raw_directional_vote_available" if raw_vote is not None
+                else "raw_directional_vote_unavailable"
+            ] += 1
+            for threshold, counts in counterfactual_rr.items():
+                limit = float(threshold)
+                if raw_vote is None or liquidity.reward_risk_to_liquidity is None or liquidity.reward_risk_to_liquidity < limit:
+                    counts["smart_money_unavailable"] += 1
+                    continue
+                hypothetical_votes = dict(analysis.votes)
+                hypothetical_votes[EvidenceGroup.SMART_MONEY] = raw_vote
+                hypothetical = generate_signal(
+                    symbol="BTC/USD",
+                    category=MarketCategory.CRYPTO,
+                    votes=hypothetical_votes,
+                    entry_price=latest_5m.close,
+                    atr=analysis.timeframes["5m"].atr,
+                    config=policy,
+                )
+                counts[hypothetical.action.value.lower()] += 1
+                if hypothetical.strength is SignalStrength.WATCH:
+                    counts["watch_strength"] += 1
+                if hypothetical.action is SignalAction.WAIT:
+                    reason = next(
+                        (item for item in reversed(hypothetical.reasons)
+                         if item.startswith("WAIT:")),
+                        "WAIT: unspecified",
+                    )
+                    counts[reason] += 1
             for group, vote in analysis.votes.items():
                 group_votes[group.value][
                     "unavailable" if vote is None else
@@ -205,6 +274,7 @@ def main() -> None:
         "smart_money_gate_breakdown": dict(smart_money_gates),
         "liquidity_rr_breakdown": dict(liquidity_rr_buckets),
         "liquidity_vote_component_breakdown": dict(liquidity_vote_components),
+        "counterfactual_reward_risk_thresholds": {key: dict(value) for key, value in counterfactual_rr.items()},
         "evidence_vote_counts": {
             group: dict(counts) for group, counts in group_votes.items()
         },
@@ -212,6 +282,7 @@ def main() -> None:
         "buy_score_histogram": dict(buy_score_histogram),
         "sell_score_histogram": dict(sell_score_histogram),
         "directional_score_histogram": dict(directional_score_histogram),
+        "counterfactual_note": "Sensitivity-only: preserves the raw two-condition Smart Money vote and all signal score, coverage, required-group, and risk-level rules; changes only the minimum reward-to-liquidity threshold. These are signal counts, not backtested trades or performance.",
         "method": (
             "Same causal closed-candle analyze_market pipeline; decisions restricted "
             "to the final requested out-of-sample folds; max 2000 visible candles "

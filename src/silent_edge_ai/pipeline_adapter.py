@@ -12,7 +12,9 @@ from silent_edge_ai.backtest import BacktestSetup
 from silent_edge_ai.causal import build_causal_setups
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.models import Candle
-from silent_edge_ai.pipeline import (\n    REQUIRED_TIMEFRAMES, MarketAnalysis, analyze_market, rescore_market_analysis,\n)
+from silent_edge_ai.pipeline import (
+    REQUIRED_TIMEFRAMES, MarketAnalysis, analyze_market, rescore_market_analysis,
+)
 from silent_edge_ai.signals import SignalAction, SignalConfig
 
 

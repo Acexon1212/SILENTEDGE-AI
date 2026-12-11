@@ -1,6 +1,6 @@
 """Three independent, research-only BTC/USD strategy candidates.
 
-All candidates consume the existing closed-candle market_pipeline.market_pipeline.MarketAnalysis snapshot.
+All candidates consume the existing closed-candle MarketAnalysis snapshot.
 They preserve the production pipeline and never place orders.
 """
 from __future__ import annotations
@@ -9,7 +9,6 @@ from collections.abc import Mapping
 from datetime import datetime
 
 import silent_edge_ai.pipeline as market_pipeline
-
 from silent_edge_ai.backtest import BacktestSetup
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.models import Candle

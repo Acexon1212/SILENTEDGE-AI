@@ -389,3 +389,63 @@ works offline after export. It is a snapshot: export it again after saving new
 experiments. It does not stream prices, refresh automatically, or execute
 trades. The dashboard shows only the most recent saved experiment records
 requested by the limit; it does not select a best strategy.
+
+
+### One-call offline research workflow
+
+`silent_edge_ai.research_workflow.run_archive_experiment_workflow()` connects
+the archive importer, multi-file assembler, strategy comparison engine,
+SQLite registry and optional HTML dashboard export. Supply one or more local
+CSV paths for each of the four required timeframes (4H, 1H, 15M and 5M), a
+symbol and market category, explicitly configured backtest costs, named
+strategy variants, walk-forward training/test sizes, and an
+`ExperimentRegistry`.
+
+The workflow validates and assembles each timeframe, runs all variants on
+the same causal walk-forward data, saves the report together with archive
+hashes and cost assumptions, and optionally exports the dashboard. It returns
+the assembled datasets, experiment report, verified stored-record object and
+dashboard path (when requested).
+
+Example:
+
+```python
+from silent_edge_ai.backtest import BacktestConfig
+from silent_edge_ai.experiment_registry import ExperimentRegistry
+from silent_edge_ai.instruments import MarketCategory
+from silent_edge_ai.research_workflow import run_archive_experiment_workflow
+
+registry = ExperimentRegistry("research/experiments.sqlite3")
+result = run_archive_experiment_workflow(
+    {
+        "4h": ["data/BTCUSD_240_part1.csv", "data/BTCUSD_240_part2.csv"],
+        "1h": ["data/BTCUSD_60.csv"],
+        "15m": ["data/BTCUSD_15.csv"],
+        "5m": ["data/BTCUSD_5.csv"],
+    },
+    symbol="BTC/USD",
+    category=MarketCategory.CRYPTO,
+    backtest_config=BacktestConfig(
+        initial_equity=1000,
+        risk_fraction=0.01,
+        spread_price=0.0,  # Explicit placeholder; replace with verified costs.
+        slippage_fraction=0.0,
+        commission_fraction_per_side=0.0,
+    ),
+    variants={"baseline": None},
+    initial_train_size=500,
+    test_size=100,
+    registry=registry,
+    dashboard_path="research/dashboard/index.html",
+)
+print(result.stored_experiment.experiment_id)
+print(result.dashboard_path)
+```
+
+The example's zero costs are placeholders, not realistic execution
+assumptions. Replace them with verified costs or clearly documented
+assumptions before interpreting performance. All paths must exist locally;
+this workflow does not download market data, infer costs, tune strategies,
+select a winner, or submit orders. It is a synchronous, single-symbol
+research run; portfolio-level multi-instrument simulation and hosted or
+automatically refreshing dashboards remain out of scope.

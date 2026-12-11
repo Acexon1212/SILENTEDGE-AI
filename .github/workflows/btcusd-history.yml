@@ -31,11 +31,14 @@ jobs:
         with:
           python-version: "3.11"
       - name: Fetch real Bitfinex BTCUSD candles
-        run: >-
-          python scripts/fetch_bitfinex_btcusd_history.py
-          --start "${{ inputs.start_date }}"
-          --end "${{ inputs.end_date }}"
-          --output data/archives/bitfinex
+        env:
+          START_DATE: ${{ inputs.start_date }}
+          END_DATE: ${{ inputs.end_date }}
+        run: |
+          python scripts/fetch_bitfinex_btcusd_history.py \
+            --start "$START_DATE" \
+            --end "$END_DATE" \
+            --output data/archives/bitfinex
       - name: Upload four CSV files and source manifest
         uses: actions/upload-artifact@v4
         with:

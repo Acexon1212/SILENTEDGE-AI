@@ -6,6 +6,7 @@ research-only signal. It never places orders or fetches data itself.
 from __future__ import annotations
 
 import itertools
+from dataclasses import replace
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC
@@ -376,3 +377,39 @@ def analyze_market(
         latest_chart_patterns=tuple(pattern.name for pattern in chart_patterns),
         liquidity_intelligence=liquidity_metrics,
     )
+
+
+
+def rescore_market_analysis(
+    analysis: MarketAnalysis,
+    signal_config: SignalConfig | None = None,
+) -> MarketAnalysis:
+    """Apply a policy to already-computed market evidence without recalculating indicators."""
+    five_minute = analysis.timeframes["5m"]
+    entry = five_minute.latest_close
+    structure_vote = analysis.votes[EvidenceGroup.MARKET_STRUCTURE]
+    structure_stop = None
+    if structure_vote == 1:
+        valid_lows = [
+            swing.price for swing in analysis.structure_15m.swings
+            if swing.kind == "LOW" and swing.confirmed_time <=
+            max(swing.confirmed_time for swing in analysis.structure_15m.swings)
+            and swing.price < entry
+        ]
+        structure_stop = valid_lows[-1] if valid_lows else None
+    elif structure_vote == -1:
+        valid_highs = [
+            swing.price for swing in analysis.structure_15m.swings
+            if swing.kind == "HIGH" and swing.price > entry
+        ]
+        structure_stop = valid_highs[-1] if valid_highs else None
+    signal = generate_signal(
+        symbol=analysis.symbol,
+        category=analysis.category,
+        votes=analysis.votes,
+        entry_price=entry,
+        atr=five_minute.atr,
+        structure_stop=structure_stop,
+        config=signal_config,
+    )
+    return replace(analysis, signal=signal)

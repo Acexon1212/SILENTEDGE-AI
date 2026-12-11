@@ -129,9 +129,25 @@ class OKXPublicTradesClient:
                 ) as websocket:
                     await websocket.send(json.dumps(subscription))
                     delay = self.initial_reconnect_delay
-                    async for raw_message in websocket:
+                    while True:
+                        try:
+                            raw_message = await asyncio.wait_for(
+                                websocket.recv(), timeout=25
+                            )
+                        except TimeoutError:
+                            await websocket.send("ping")
+                            try:
+                                raw_message = await asyncio.wait_for(
+                                    websocket.recv(), timeout=10
+                                )
+                            except TimeoutError as exc:
+                                raise ConnectionError(
+                                    "OKX heartbeat pong was not received"
+                                ) from exc
                         if raw_message == "ping" or raw_message == b"ping":
                             await websocket.send("pong")
+                            continue
+                        if raw_message == "pong" or raw_message == b"pong":
                             continue
                         for tick in parse_okx_trade_message(raw_message):
                             yield tick

@@ -244,19 +244,23 @@ def _sequential_setup_vote(
     if not sweeps:
         return None, "WAIT: no fresh 15m liquidity sweep"
     sweep = sweeps[-1]
+    # StructureEvent.time is the candle OPEN timestamp. Compare actual
+    # confirmation closes across 15m and 5m rather than mixing open times.
+    sweep_confirmed_at = sweep.time + timedelta(minutes=15)
     displacement_events = [
         event for event in confirmation.events
         if event.kind == "DISPLACEMENT"
-        and event.time > sweep.time
+        and event.time + timedelta(minutes=5) > sweep_confirmed_at
         and event.candle_index >= len(confirmation_candles) - max_displacement_age_bars
     ]
     if not displacement_events:
         return None, "WAIT: no fresh 5m displacement after the 15m sweep"
     displacement = displacement_events[-1]
+    displacement_confirmed_at = displacement.time + timedelta(minutes=5)
     structure_events = [
         event for event in confirmation.events
         if event.kind in {"BOS", "CHOCH"}
-        and event.time > displacement.time
+        and event.time + timedelta(minutes=5) > displacement_confirmed_at
         and event.candle_index >= len(confirmation_candles) - max_displacement_age_bars
     ]
     if not structure_events:

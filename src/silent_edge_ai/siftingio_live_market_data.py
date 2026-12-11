@@ -11,13 +11,14 @@ import asyncio
 import json
 import os
 from collections.abc import AsyncIterator, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from math import isfinite
 from typing import Any
 
 from websockets.exceptions import WebSocketException
 
 from silent_edge_ai.live_market import CandleUpdate, LiveCandleAggregator, TradeTick
+from silent_edge_ai.models import Candle
 
 SIFTINGIO_WS_URL = "wss://stream.sifting.io/ws/v1"
 SIFTINGIO_PRODUCTS = {
@@ -205,10 +206,10 @@ class SiftingIOLiveClient:
                 group_key = (update.symbol, window_start)
                 group = hourly_groups.setdefault(group_key, {})
                 group[hour] = update.candle
-                expected = [window_start.replace() + __import__("datetime").timedelta(hours=i) for i in range(4)]
+                expected = [window_start + timedelta(hours=i) for i in range(4)]
                 if all(stamp in group for stamp in expected):
                     bars = [group[stamp] for stamp in expected]
-                    four_hour = __import__("silent_edge_ai.models", fromlist=["Candle"]).Candle(
+                    four_hour = Candle(
                         timestamp=window_start,
                         open=bars[0].open,
                         high=max(bar.high for bar in bars),

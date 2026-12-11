@@ -67,9 +67,12 @@ def main() -> None:
     parser.add_argument("--archive-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--test-days", type=int, default=30)
+    parser.add_argument("--history-candles", type=int, default=500)
     args = parser.parse_args()
     if not 1 <= args.test_days <= 90:
         raise SystemExit("--test-days must be between 1 and 90")
+    if args.history_candles < 250:
+        raise SystemExit("--history-candles must be at least 250")
 
     datasets = {
         tf: combine_archive_reports((import_ohlcvt_csv(
@@ -116,6 +119,7 @@ def main() -> None:
         test_size=CANDLES_PER_DAY,
         minimum_trades_for_sample_review=30,
         minimum_folds_for_sample_review=3,
+        max_history_candles=args.history_candles,
     )
     payload = {
         "status": "COMPLETED",
@@ -123,6 +127,7 @@ def main() -> None:
         "provider": "Bitfinex public REST API",
         "test_days": args.test_days,
         "test_candles": test_candles,
+        "rolling_history_candles_per_timeframe": args.history_candles,
         "archive_manifest": manifest,
         "execution_cost_model": {
             "spread_price": 0.0,
@@ -137,7 +142,7 @@ def main() -> None:
             "daily_drawdown_limit": 0.02,
             "single_position_backtest": True,
         },
-        "method": "Same causal closed-candle pipeline, identical chronological OOS folds, next-candle entries, conservative stop-first same-candle handling. No production rules changed and no orders submitted.",
+        "method": "Same causal closed-candle pipeline, identical chronological OOS folds, next-candle entries, conservative stop-first same-candle handling. Rolling history is bounded to the configured candle count per timeframe. No production rules changed and no orders submitted.",
         "variants": [summarize_variant(item) for item in report.variants],
         "limitations": [
             "Frictionless results are not tradable performance.",

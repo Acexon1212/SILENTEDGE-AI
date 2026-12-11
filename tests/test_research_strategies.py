@@ -56,3 +56,32 @@ def test_unknown_focused_strategy_is_rejected():
             analysis_cache={},
             setup_cache={},
         )
+
+
+
+def test_multi_strategy_causal_builder_emits_candidates_in_one_pass():
+    from silent_edge_ai.backtest import BacktestSetup
+    from silent_edge_ai.causal import build_causal_setup_groups
+
+    candles = _candles(8)
+    calls = []
+
+    def build(decision_time, visible):
+        calls.append(decision_time)
+        return {
+            "trend_continuation": BacktestSetup(decision_time, 1, 99, 104),
+            "sweep_reversal": None,
+            "range_rejection": BacktestSetup(decision_time, -1, 102, 96),
+        }
+
+    groups = build_causal_setup_groups(
+        {"1m": tuple(candles)},
+        build,
+        decision_timeframe="1m",
+        decision_start_time=candles[2].timestamp + timedelta(minutes=1),
+        max_history_candles=4,
+    )
+    assert len(calls) == 6
+    assert len(groups["trend_continuation"]) == 6
+    assert groups["sweep_reversal"] == ()
+    assert len(groups["range_rejection"]) == 6

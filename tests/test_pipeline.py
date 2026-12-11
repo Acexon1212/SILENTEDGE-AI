@@ -1,11 +1,12 @@
 from datetime import UTC, datetime, timedelta
+from dataclasses import replace
 
 import pytest
 
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.models import Candle
-from silent_edge_ai.pipeline import analyze_market
-from silent_edge_ai.signals import EvidenceGroup, SignalAction
+from silent_edge_ai.pipeline import analyze_market, rescore_market_analysis
+from silent_edge_ai.signals import SIGNAL_CONFIGS, EvidenceGroup, SignalAction
 
 
 def make_candles(count=220, *, rising=True):
@@ -79,3 +80,29 @@ def test_pipeline_keeps_insufficient_history_unavailable():
     assert result.votes[EvidenceGroup.TREND] is None
     assert result.votes[EvidenceGroup.MULTI_TIMEFRAME] is None
     assert result.signal.action is SignalAction.WAIT
+
+
+
+def test_rescored_cached_analysis_matches_direct_policy_analysis():
+    data = market_data()
+    base = SIGNAL_CONFIGS[MarketCategory.CRYPTO]
+    policy = replace(
+        base,
+        required_groups=base.required_groups - {EvidenceGroup.SMART_MONEY},
+        minimum_signal_score=65,
+    )
+
+    cached_evidence = analyze_market(
+        symbol="BTC/USD",
+        category=MarketCategory.CRYPTO,
+        candles_by_timeframe=data,
+    )
+    cached_result = rescore_market_analysis(cached_evidence, policy)
+    direct_result = analyze_market(
+        symbol="BTC/USD",
+        category=MarketCategory.CRYPTO,
+        candles_by_timeframe=data,
+        signal_config=policy,
+    )
+
+    assert cached_result.signal == direct_result.signal

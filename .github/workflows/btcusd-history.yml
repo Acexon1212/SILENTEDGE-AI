@@ -13,6 +13,11 @@ on:
         required: true
         default: "2026-12-11"
         type: string
+  push:
+    branches:
+      - foundation
+    paths:
+      - ".github/workflows/btcusd-history.yml"
 
 permissions:
   contents: read
@@ -35,10 +40,15 @@ jobs:
           START_DATE: ${{ inputs.start_date }}
           END_DATE: ${{ inputs.end_date }}
         run: |
-          python scripts/fetch_bitfinex_btcusd_history.py \
-            --start "$START_DATE" \
-            --end "$END_DATE" \
-            --output data/archives/bitfinex
+          if [ -n "$START_DATE" ] && [ -n "$END_DATE" ]; then
+            python scripts/fetch_bitfinex_btcusd_history.py \
+              --start "$START_DATE" \
+              --end "$END_DATE" \
+              --output data/archives/bitfinex
+          else
+            python scripts/fetch_bitfinex_btcusd_history.py \
+              --output data/archives/bitfinex
+          fi
       - name: Upload four CSV files and source manifest
         uses: actions/upload-artifact@v4
         with:

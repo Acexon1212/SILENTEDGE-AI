@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sys
+
 from silent_edge_ai.biquote_market_data import BiQuoteMarketDataError, BiQuotePublicClient
 
 REQUIRED = ("EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD", "XAG/USD")

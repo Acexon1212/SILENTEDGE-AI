@@ -1,9 +1,9 @@
 """Validate the real Bitfinex BTC/USD archive and run a small OOS pilot.
 
-The pilot is a diagnostic, not a performance claim. It evaluates the final
-288 observed 5m candles (nominally 24 hours; gaps may extend the elapsed time)
-with zero spread, commission, and slippage because no verified execution-cost
-schedule has been selected. It never places orders.
+The pilot is a diagnostic, not a performance claim. It evaluates a requested
+number of consecutive one-day out-of-sample folds, each containing 288
+observed 5m candles (gaps may extend elapsed time), using zero execution costs
+because no verified cost schedule has been selected. It never places orders.
 """
 from __future__ import annotations
 

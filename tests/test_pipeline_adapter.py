@@ -87,3 +87,40 @@ def test_adapter_rejects_missing_required_timeframe():
             category=MarketCategory.CRYPTO,
             candles_by_timeframe=histories,
         )
+
+
+
+def test_adapter_reuses_cached_analysis_for_repeated_decision(monkeypatch):
+    import silent_edge_ai.pipeline_adapter as adapter
+
+    decision_time = datetime(2026, 1, 1, 12, 5, tzinfo=UTC)
+    analysis = object()
+    analyze_calls = []
+    rescore_calls = []
+
+    def fake_build_causal_setups(_datasets, callback, **_kwargs):
+        first = callback(decision_time, aligned_histories())
+        second = callback(decision_time, aligned_histories())
+        return tuple(item for item in (first, second) if item is not None)
+
+    def fake_rescore(value, _config):
+        rescore_calls.append(value)
+        return SimpleNamespace(signal=SimpleNamespace(
+            action=SignalAction.WAIT, stop_loss=None, take_profit_2=None,
+        ))
+
+    monkeypatch.setattr(adapter, "build_causal_setups", fake_build_causal_setups)
+    monkeypatch.setattr(adapter, "analyze_market", lambda **_kwargs: analyze_calls.append(True) or analysis)
+    monkeypatch.setattr(adapter, "rescore_market_analysis", fake_rescore)
+
+    setups = build_pipeline_setups(
+        symbol="BTC/USD",
+        category=MarketCategory.CRYPTO,
+        candles_by_timeframe=aligned_histories(),
+        signal_config=object(),
+        analysis_cache={},
+    )
+
+    assert setups == ()
+    assert len(analyze_calls) == 1
+    assert rescore_calls == [analysis, analysis]

@@ -63,6 +63,8 @@ def test_runs_each_named_variant_with_same_walk_forward_inputs():
     assert runner.call_count == 2
     assert runner.call_args_list[0].kwargs["signal_config"] is None
     assert runner.call_args_list[1].kwargs["signal_config"] is policies["alternate"]
+    shared_cache = runner.call_args_list[0].kwargs["analysis_cache"]
+    assert shared_cache is runner.call_args_list[1].kwargs["analysis_cache"]
 
 
 def test_rejects_empty_or_invalid_variant_configuration():

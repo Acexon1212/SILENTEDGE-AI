@@ -35,7 +35,7 @@ def okx_subscription(symbols: tuple[str, ...]) -> dict[str, Any]:
         raise ValueError("Duplicate symbols are not allowed")
     unknown = sorted(set(symbols) - set(OKX_SPOT_INSTRUMENTS))
     if unknown:
-        raise ValueError(f"Unsupported OKX spot symbols: {", ".join(unknown)}")
+        raise ValueError("Unsupported OKX spot symbols: " + ", ".join(unknown))
     return {
         "op": "subscribe",
         "args": [
@@ -60,8 +60,8 @@ def parse_okx_trade_message(message: str | bytes) -> list[TradeTick]:
         raise OKXMarketDataError("OKX frame must be a JSON object")
     if payload.get("event") == "error":
         raise OKXMarketDataError(
-            f"OKX subscription error {payload.get(chr(99)+chr(111)+chr(100)+chr(101), chr(117)+chr(110)+chr(107)+chr(110)+chr(111)+chr(119)+chr(110))}: "
-            f"{payload.get(chr(109)+chr(115)+chr(103), chr(110)+chr(111)+chr(32)+chr(109)+chr(101)+chr(115)+chr(115)+chr(97)+chr(103)+chr(101))}"
+            f"OKX subscription error {payload.get('code', 'unknown')}: "
+            f"{payload.get('msg', 'no message')}"
         )
     arg = payload.get("arg")
     if not isinstance(arg, dict) or arg.get("channel") != "trades":

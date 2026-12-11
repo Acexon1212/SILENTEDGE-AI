@@ -1,5 +1,5 @@
 name: BTCUSD signal-gate diagnostics
-# Re-run expanded smart-money gate diagnostics on foundation.
+# Run RR-threshold sensitivity analysis on the verified archive.
 
 on:
   workflow_dispatch:

@@ -4,8 +4,8 @@ from unittest.mock import patch
 
 import pytest
 
-from silent_edge_ai.archive_manager import HistoricalDataset
 from silent_edge_ai.archive_backtest import run_archive_research_backtest
+from silent_edge_ai.archive_manager import HistoricalDataset
 from silent_edge_ai.backtest import BacktestConfig, BacktestResult
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.models import Candle

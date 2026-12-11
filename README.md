@@ -181,3 +181,34 @@ files, detecting overlaps across files, and building a multi-symbol archive
 catalog are separate future steps. No missing candles are interpolated, no
 provider execution costs are inferred, and imported data is not automatically
 treated as verified broker-grade data.
+
+
+### Multi-file historical archive assembly
+
+`silent_edge_ai.archive_manager.combine_archive_reports()` combines independently
+validated archive imports for one symbol and one timeframe. It sorts the source
+reports by their first candle, preserves every original candle, rejects
+overlapping/duplicate time ranges and mismatched symbols or timeframes, and
+recomputes missing-interval counts across file boundaries. It records the
+ordered source filenames, source SHA-256 digests, and a deterministic combined
+digest derived from those source digests.
+
+Example:
+
+```python
+from silent_edge_ai.archive import import_ohlcvt_csv
+from silent_edge_ai.archive_manager import combine_archive_reports
+
+parts = [
+    import_ohlcvt_csv("data/BTCUSD_5_part1.csv", symbol="BTC/USD", timeframe="5m"),
+    import_ohlcvt_csv("data/BTCUSD_5_part2.csv", symbol="BTC/USD", timeframe="5m"),
+]
+dataset = combine_archive_reports(parts)
+print(dataset.candle_count, dataset.gap_count, dataset.missing_candle_count)
+```
+
+Files may be supplied in any order, but overlapping ranges are rejected
+instead of silently deduplicated. Gaps are reported and never filled. The
+combined dataset is an immutable in-memory research input; this stage does not
+download data, merge different symbols/timeframes, infer execution costs, or
+automatically run a backtest.

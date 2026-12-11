@@ -31,6 +31,12 @@ def detect_candlestick_patterns(
         prior = candles[max(0, i - lookback):i]
         prior_down = bool(prior) and prior[-1].close < prior[0].close
         prior_up = bool(prior) and prior[-1].close > prior[0].close
+        if span > 0 and body <= span * 0.1:
+            patterns.append(CandlePattern("DOJI", 0, i, candle.timestamp))
+        if span > 0 and body > 0 and upper >= 2 * body and lower <= body and prior_down:
+            patterns.append(CandlePattern("INVERTED_HAMMER", 1, i, candle.timestamp))
+        if span > 0 and body > 0 and lower >= 2 * body and upper <= body and prior_up:
+            patterns.append(CandlePattern("HANGING_MAN", -1, i, candle.timestamp))
         if span > 0 and body > 0 and lower >= 2 * body and upper <= body and prior_down:
             patterns.append(CandlePattern("HAMMER", 1, i, candle.timestamp))
         if span > 0 and body > 0 and upper >= 2 * body and lower <= body and prior_up:
@@ -49,6 +55,21 @@ def detect_candlestick_patterns(
                 and body_low <= prev_body_low and body_high >= prev_body_high
             ):
                 patterns.append(CandlePattern("BEARISH_ENGULFING", -1, i, candle.timestamp))
+        if i >= 1:
+            previous = candles[i - 1]
+            midpoint = (previous.open + previous.close) / 2
+            if (
+                previous.close < previous.open and candle.close > candle.open
+                and candle.open <= previous.close and candle.close > midpoint
+                and candle.close < previous.open
+            ):
+                patterns.append(CandlePattern("PIERCING_LINE", 1, i, candle.timestamp))
+            if (
+                previous.close > previous.open and candle.close < candle.open
+                and candle.open >= previous.close and candle.close < midpoint
+                and candle.close > previous.open
+            ):
+                patterns.append(CandlePattern("DARK_CLOUD_COVER", -1, i, candle.timestamp))
         if i >= 2:
             first, middle = candles[i - 2], candles[i - 1]
             middle_body = abs(middle.close - middle.open)

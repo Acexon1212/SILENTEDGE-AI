@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
+from collections.abc import Iterable
 from datetime import UTC, timedelta
 from itertools import pairwise
-from typing import Iterable
 
-from silent_edge_ai.archive import ArchiveImportReport, TIMEFRAME_MINUTES
+from silent_edge_ai.archive import TIMEFRAME_MINUTES, ArchiveImportReport
 from silent_edge_ai.models import Candle
 
 

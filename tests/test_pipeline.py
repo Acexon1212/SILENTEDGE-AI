@@ -146,3 +146,21 @@ def test_forex_weekend_calendar_forces_wait():
     assert result.signal.action is SignalAction.WAIT
     assert any("market calendar reports" in reason for reason in result.signal.reasons)
 
+
+
+def test_forex_friday_close_is_checked_at_candle_close():
+    data = market_data()
+    friday_start = datetime(2026, 12, 11, 18, 16, tzinfo=UTC)
+    for timeframe, rows in data.items():
+        data[timeframe] = [
+            replace(row, timestamp=friday_start + timedelta(minutes=index))
+            for index, row in enumerate(rows)
+        ]
+    result = analyze_market(
+        symbol="EUR/USD",
+        category=MarketCategory.FOREX,
+        candles_by_timeframe=data,
+        volume_available=False,
+    )
+    assert result.market_status == "CLOSED"
+    assert result.signal.action is SignalAction.WAIT

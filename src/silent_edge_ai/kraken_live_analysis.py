@@ -47,9 +47,9 @@ class KrakenLiveAnalyzer:
         self.data_client = data_client or KrakenPublicDataClient()
         self.symbols = tuple(symbols)
         for symbol in self.symbols:
-            get_instrument(symbol)
             if symbol not in KRAKEN_PAIRS:
                 raise ValueError(f"Unsupported Kraken USD pair: {symbol}")
+            get_instrument(symbol)
         self.history_limit = history_limit
         self.poll_seconds = poll_seconds
         self.status_callback = status_callback

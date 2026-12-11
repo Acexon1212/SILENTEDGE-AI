@@ -24,7 +24,7 @@ class FakeKrakenClient:
 
 def history_for(as_of, count=220):
     result = {}
-    for timeframe, minutes in KRAKEN_TIMEFRAME_INTERVALS.items():
+    for minutes in KRAKEN_TIMEFRAME_INTERVALS.values():
         duration = timedelta(minutes=minutes)
         end = as_of.replace(second=0, microsecond=0)
         end -= timedelta(

@@ -150,6 +150,7 @@ class SiftingIOLiveAnalyzer:
         for symbol in self.symbols:
             yield self._analyze(symbol, initial=True)
 
+        resync_pending: set[str] = set()
         async for update in self.stream_client.stream_candles():
             if update.symbol not in self._history or not update.closed:
                 continue
@@ -157,12 +158,17 @@ class SiftingIOLiveAnalyzer:
             if timeframe is None:
                 continue
             if update.missing_intervals_before:
-                self._status(
-                    f"Gap detected for {update.symbol} {timeframe}; "
-                    "reloading REST history before resuming analysis"
-                )
-                await asyncio.to_thread(self._bootstrap_symbol, update.symbol)
+                if update.symbol not in resync_pending:
+                    resync_pending.add(update.symbol)
+                    self._status(
+                        f"Gap detected for {update.symbol} {timeframe}; "
+                        "reloading REST history before resuming analysis"
+                    )
+                    await asyncio.to_thread(self._bootstrap_symbol, update.symbol)
                 continue
+
+            if timeframe == "5m":
+                resync_pending.discard(update.symbol)
 
             history = self._history[update.symbol][timeframe]
             if history and update.candle.timestamp <= history[-1].timestamp:

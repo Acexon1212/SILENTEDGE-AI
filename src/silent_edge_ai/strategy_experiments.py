@@ -73,6 +73,7 @@ def run_strategy_experiments(
     test_size: int,
     minimum_trades_for_sample_review: int = 30,
     minimum_folds_for_sample_review: int = 3,
+    max_history_candles: int = 2000,
 ) -> StrategyExperimentReport:
     """Compare policy variants using the same causal walk-forward partitions.
 
@@ -101,6 +102,7 @@ def run_strategy_experiments(
             initial_train_size=initial_train_size,
             test_size=test_size,
             signal_config=policy,
+            max_history_candles=max_history_candles,
         )
         trades = tuple(
             trade for fold in report.folds for trade in fold.result.trades

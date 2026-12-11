@@ -1,0 +1,64 @@
+name: BTCUSD multi-day walk-forward research
+
+on:
+  workflow_dispatch:
+    inputs:
+      archive_run_id:
+        description: "GitHub Actions run ID containing the Bitfinex BTC/USD archive"
+        required: true
+        default: "48683336479"
+        type: string
+      test_days:
+        description: "Number of one-day out-of-sample folds (1-90)"
+        required: true
+        default: 14
+        type: number
+  push:
+    branches:
+      - foundation
+    paths:
+      - ".github/workflows/btcusd-walkforward.yml"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  walk-forward:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out foundation
+        uses: actions/checkout@v4
+        with:
+          ref: foundation
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Download verified Bitfinex archive artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: BTCUSD-Bitfinex-Historical-CSV
+          path: data/archives/bitfinex
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.archive_run_id || '48683336479' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install project and research dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Run multi-day out-of-sample walk-forward research
+        env:
+          TEST_DAYS: ${{ inputs.test_days || 14 }}
+        run: |
+          python scripts/run_btcusd_pilot_research.py \
+            --archive-dir data/archives/bitfinex \
+            --output-dir data/research/btcusd-walkforward \
+            --test-days "$TEST_DAYS"
+      - name: Upload walk-forward research outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: BTCUSD-Bitfinex-WalkForward-Research
+          path: data/research/btcusd-walkforward/
+          if-no-files-found: error
+          retention-days: 30

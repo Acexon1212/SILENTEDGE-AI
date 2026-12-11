@@ -8,9 +8,9 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from math import isfinite
+from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from typing import Any
 from urllib.request import Request, urlopen
 
 from silent_edge_ai.models import Candle

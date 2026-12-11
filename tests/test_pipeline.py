@@ -125,3 +125,22 @@ def test_pipeline_marks_volume_evidence_unavailable_when_provider_has_no_live_vo
     )
     assert result.votes[EvidenceGroup.VOLUME_LIQUIDITY] is None
     assert result.liquidity_intelligence.directional_vote is None
+
+
+def test_forex_weekend_calendar_forces_wait():
+    data = market_data()
+    weekend_start = datetime(2026, 12, 13, 16, tzinfo=UTC)
+    for timeframe, rows in data.items():
+        data[timeframe] = [
+            replace(row, timestamp=weekend_start + timedelta(minutes=index))
+            for index, row in enumerate(rows)
+        ]
+    result = analyze_market(
+        symbol="EUR/USD",
+        category=MarketCategory.FOREX,
+        candles_by_timeframe=data,
+        volume_available=False,
+    )
+    assert result.market_status == "CLOSED"
+    assert result.signal.action is SignalAction.WAIT
+    assert any("market calendar reports" in reason for reason in result.signal.reasons)

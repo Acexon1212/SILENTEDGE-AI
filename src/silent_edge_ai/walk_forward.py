@@ -55,14 +55,15 @@ def run_archive_walk_forward(
     initial_train_size: int,
     test_size: int,
     signal_config: SignalConfig | None = None,
+    max_history_candles: int = 2000,
 ) -> WalkForwardBacktestReport:
     """Evaluate causal strategy signals on successive unseen 5-minute blocks.
 
-    Training is expanding. For each fold, indicator history includes all
-    available candles up to that fold's test end, while only signals whose
-    decision closes fall inside that fold's test interval are simulated.
-    Each fold starts with the configured initial equity; fold returns are
-    reported separately and are not compounded into a portfolio curve.
+    Training is expanding. Each fold evaluates decisions only inside its
+    future test block; the pipeline retains a bounded rolling candle history
+    for each timeframe. This avoids recomputing every training-period signal
+    and keeps historical research practical without exposing future candles.
+    Each fold starts with configured initial equity and is not compounded.
     """
     missing = set(REQUIRED_TIMEFRAMES) - set(datasets_by_timeframe)
     extra = set(datasets_by_timeframe) - set(REQUIRED_TIMEFRAMES)
@@ -70,6 +71,8 @@ def run_archive_walk_forward(
         raise ValueError("Missing archive timeframes: " + ", ".join(sorted(missing)))
     if extra:
         raise ValueError("Unexpected archive timeframes: " + ", ".join(sorted(extra)))
+    if max_history_candles < 1:
+        raise ValueError("max_history_candles must be positive")
 
     symbol = datasets_by_timeframe["5m"].symbol
     for timeframe in REQUIRED_TIMEFRAMES:
@@ -107,6 +110,8 @@ def run_archive_walk_forward(
             category=category,
             candles_by_timeframe=histories,
             signal_config=signal_config,
+            decision_start_time=test_start,
+            max_history_candles=max_history_candles,
         )
         test_setups = tuple(
             setup for setup in all_causal_setups

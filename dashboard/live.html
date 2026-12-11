@@ -51,7 +51,7 @@ footer{padding:14px 2px;color:var(--muted);font-size:10px;display:flex;justify-c
 <div class="tiny warning" id="disclaimer">Market data and analysis are loading. Missing/stale evidence must remain WAIT. No orders are placed.</div>
 </main>
 <script>
-const symbols=['BTC/USDT','ETH/USDT','SOL/USDT','EUR/USD','GBP/USD','USD/JPY','XAU/USD','XAG/USD'];let selected='BTC/USDT',tf='5m',latest=null;
+const symbols=['BTC/USD','ETH/USD','SOL/USD','BTC/USDT','ETH/USDT','SOL/USDT','EUR/USD','GBP/USD','USD/JPY','XAU/USD','XAG/USD'];let selected='BTC/USD',tf='5m',latest=null;
 const $=id=>document.getElementById(id),fmt=(v,d=5)=>v==null?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:d}),time=s=>s?new Date(s).toLocaleString():'—';
 function setText(id,v){$(id).textContent=v}
 function renderMarkets(data){$('markets').innerHTML='';symbols.forEach(s=>{const m=data.markets[s],t=m?.tick,a=m?.analysis,el=document.createElement('div');el.className='market'+(s===selected?' active':'');el.innerHTML='<div class="symbol">'+s+'</div><div class="price">'+(t?fmt(t.price,s.includes('JPY')?3:s.includes('XAU')?2:5):'—')+'</div><div class="tiny">'+(t?'QUOTE '+Math.round(t.age_seconds)+'s AGO':'NO QUOTE')+' · '+(a?a.signal.action:'ANALYSIS PENDING')+'</div>';el.onclick=()=>{selected=s;renderSelected(latest);renderMarkets(latest)};$('markets').append(el)})}

@@ -362,3 +362,30 @@ multi-user service. Back up the SQLite file and retain the original source
 archives. Its digest detects accidental payload changes; it is not a digital
 signature or protection against a malicious party who can rewrite both data
 and digest. Dataset hashes establish file identity, not data accuracy.
+
+
+#### Standalone visual research terminal
+
+For a browser-viewable report without a web server or third-party frontend
+dependencies, use `silent_edge_ai.dashboard_html.export_experiment_dashboard()`:
+
+```python
+from silent_edge_ai.dashboard_html import export_experiment_dashboard
+from silent_edge_ai.experiment_registry import ExperimentRegistry
+
+registry = ExperimentRegistry("research/experiments.sqlite3")
+html_path = export_experiment_dashboard(
+    registry,
+    "research/dashboard/index.html",
+    limit=100,
+)
+print(html_path)
+```
+
+Open the generated `index.html` file in a browser. The report includes saved
+variant counts, trade counts, net P&L, mean variant win rate, a P&L comparison
+chart, and searchable/filterable experiment rows. It is self-contained and
+works offline after export. It is a snapshot: export it again after saving new
+experiments. It does not stream prices, refresh automatically, or execute
+trades. The dashboard shows only the most recent saved experiment records
+requested by the limit; it does not select a best strategy.

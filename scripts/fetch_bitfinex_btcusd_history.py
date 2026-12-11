@@ -100,7 +100,7 @@ def main() -> None:
                         help="UTC end date, exclusive (YYYY-MM-DD)")
     parser.add_argument("--output", type=Path, default=Path("data/archives/bitfinex"))
     args = parser.parse_args()
-    start_ms, end_ms = to_epoch_ms(args.start), to_epoch_ms(args.end)
+    start_ms, end_ms = to_epoch_ms(args.start), to_epoch_ms(args.end) - 1
     if start_ms >= end_ms:
         raise SystemExit("--start must be earlier than --end")
 

@@ -73,3 +73,22 @@ def test_invalid_config_and_chronology_are_rejected():
     data = candles([(100, 101, 99, 100), (100, 101, 99, 100)])
     with pytest.raises(ValueError, match="chronological"):
         run_backtest(list(reversed(data)), [], config())
+
+
+
+def test_spot_only_cash_mode_skips_short_setups():
+    data = candles([(100, 101, 99, 100), (100, 101, 99, 100), (100, 101, 99, 100)])
+    setup = BacktestSetup(data[0].timestamp, -1, 102, 98)
+    result = run_backtest(data, [setup], config(spot_only_cash=True))
+    assert result.trades == ()
+
+
+def test_spot_only_cash_mode_caps_position_to_available_cash():
+    data = candles([(100, 101, 99, 100), (100, 106, 99, 105)])
+    setup = BacktestSetup(data[0].timestamp, 1, 99, 105)
+    result = run_backtest(
+        data, [setup],
+        config(initial_equity=10, spot_only_cash=True),
+    )
+    assert len(result.trades) == 1
+    assert result.trades[0].quantity <= 10 / result.trades[0].entry_price

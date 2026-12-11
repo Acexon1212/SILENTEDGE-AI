@@ -16,7 +16,13 @@ from silent_edge_ai.archive_manager import combine_archive_reports
 from silent_edge_ai.causal import build_causal_setups
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES, analyze_market
-from silent_edge_ai.signals import SIGNAL_CONFIGS, EvidenceGroup, SignalAction, SignalStrength, generate_signal
+from silent_edge_ai.signals import (
+    SIGNAL_CONFIGS,
+    EvidenceGroup,
+    SignalAction,
+    SignalStrength,
+    generate_signal,
+)
 from silent_edge_ai.validation import chronological_walk_forward_splits
 
 TIMEFRAMES = ("5m", "15m", "1h", "4h")

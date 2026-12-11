@@ -505,8 +505,11 @@ Open `http://localhost:8765` on that machine, or use the server's protected
 network URL. Do not expose the dashboard publicly without HTTPS and access
 control: the API key is not exposed to browsers, but the market-analysis
 endpoint itself is not an authentication boundary. The default bind address is
-127.0.0.1. For remote hosting, use a persistent service and store
-`SIFTINGIO_API_KEY` as a server-side secret; do not commit it to this repository.
+127.0.0.1. Remote binding (including the supplied container configuration)
+requires `SILENT_EDGE_DASHBOARD_USERNAME` and
+`SILENT_EDGE_DASHBOARD_PASSWORD`; the server enforces HTTP Basic authentication.
+Use HTTPS at the hosting proxy, keep the service private where possible, and
+store all three values as server-side secrets. Never commit them to this repository.
 
 The terminal displays closed 5m/15m/1h/4h candles, the latest quote midpoint,
 indicator context, the existing signal engine's scores and reasons, confirmed

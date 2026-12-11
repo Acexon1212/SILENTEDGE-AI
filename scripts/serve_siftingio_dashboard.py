@@ -5,6 +5,8 @@ Requires SIFTINGIO_API_KEY in the environment. No order endpoints exist.
 from __future__ import annotations
 
 import asyncio
+import base64
+import hmac
 import json
 import os
 import threading
@@ -21,6 +23,14 @@ from silent_edge_ai.siftingio_live_market_data import SiftingIOLiveClient
 ROOT = Path(__file__).resolve().parents[1]
 HTML_PATH = ROOT / "dashboard" / "live.html"
 SYMBOLS = ("EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD", "XAG/USD")
+
+
+def authorization_matches(header: str | None, username: str, password: str) -> bool:
+    """Constant-time comparison for the dashboard's HTTP Basic credentials."""
+    expected = "Basic " + base64.b64encode(
+        f"{username}:{password}".encode("utf-8")
+    ).decode("ascii")
+    return hmac.compare_digest(header or "", expected)
 
 
 def iso(value: datetime | None) -> str | None:
@@ -203,6 +213,27 @@ def main() -> None:
 
     host = os.environ.get("SILENT_EDGE_DASHBOARD_HOST", "127.0.0.1")
     port = int(os.environ.get("SILENT_EDGE_DASHBOARD_PORT", "8765"))
+    username = os.environ.get("SILENT_EDGE_DASHBOARD_USERNAME", "")
+    password = os.environ.get("SILENT_EDGE_DASHBOARD_PASSWORD", "")
+    if host not in {"127.0.0.1", "localhost", "::1"} and not (username and password):
+        raise SystemExit(
+            "Remote binding requires SILENT_EDGE_DASHBOARD_USERNAME and "
+            "SILENT_EDGE_DASHBOARD_PASSWORD."
+        )
+    original_do_get = Handler.do_GET
+
+    def authenticated_get(handler: Handler) -> None:
+        if username and password and not authorization_matches(
+            handler.headers.get("Authorization"), username, password
+        ):
+            handler.send_response(401)
+            handler.send_header("WWW-Authenticate", 'Basic realm="SILENT EDGE AI"')
+            handler.send_header("Content-Length", "0")
+            handler.end_headers()
+            return
+        original_do_get(handler)
+
+    Handler.do_GET = authenticated_get
     server = ThreadingHTTPServer((host, port), Handler)
     print(f"SILENT EDGE AI dashboard: http://{host}:{port}")
     print("Read-only live market monitor. Keep this process running.")

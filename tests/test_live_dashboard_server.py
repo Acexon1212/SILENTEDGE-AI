@@ -31,3 +31,11 @@ def test_live_analyzer_history_snapshot_is_immutable_copy():
         Candle(datetime(2026, 12, 11, 12, 5, tzinfo=UTC), 1.5, 2, 1, 1.8, 0)
     )
     assert len(snapshot["5m"]) == 1
+
+
+def test_dashboard_basic_auth_uses_expected_header():
+    from scripts.serve_siftingio_dashboard import authorization_matches
+
+    assert authorization_matches("Basic dXNlcjpwYXNz", "user", "pass")
+    assert not authorization_matches("Basic dXNlcjpiYWQ=", "user", "pass")
+    assert not authorization_matches(None, "user", "pass")

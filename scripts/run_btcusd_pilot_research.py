@@ -1,7 +1,7 @@
 """Validate the real Bitfinex BTC/USD archive and run a small OOS pilot.
 
 The pilot is a diagnostic, not a performance claim: it evaluates one final
-24-hour 5m test block with zero spread, commission, and slippage because no
+final block of 288 observed 5m candles (nominally 24 hours; data gaps can extend the wall-clock span) with zero spread, commission, and slippage because no
 verified execution-cost schedule has been selected. It never places orders.
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ from silent_edge_ai.research_workflow import run_archive_experiment_workflow
 
 
 TIMEFRAMES = ("5m", "15m", "1h", "4h")
-TEST_CANDLES = 288  # One UTC day of 5-minute candles.
+TEST_CANDLES = 288  # 288 observed 5m candles; gaps may extend elapsed time.
 
 
 def _verify_4h_aggregation(hourly, four_hourly) -> int:
@@ -136,7 +136,8 @@ def main() -> None:
             "training_end_utc": fold.training_end.isoformat(),
             "testing_start_utc": fold.testing_start.isoformat(),
             "testing_end_utc": fold.testing_end.isoformat(),
-            "test_candles": fold.result and TEST_CANDLES,
+            "test_candles": TEST_CANDLES,
+            "test_span_hours": (fold.testing_end - fold.testing_start).total_seconds() / 3600 + (5 / 60),
             "setups": fold.setups_count,
             "trades": len(fold.result.trades),
             "net_pnl_usd_reference": fold.result.final_equity - fold.result.initial_equity,
@@ -185,7 +186,7 @@ def main() -> None:
             "cost_model": "FRICTIONLESS_DIAGNOSTIC_ONLY",
         },
         "limitations": [
-            "One final 24-hour out-of-sample test block is a pilot, not statistical validation.",
+            "One final block of 288 observed 5m candles is a pilot, not statistical validation; data gaps can extend its elapsed time.",
             "Zero spread, slippage, and commission are not realistic execution assumptions.",
             "The sample-status label is insufficient until the configured trade and fold thresholds are met.",
             "This analysis does not place orders and is not a live trading system.",

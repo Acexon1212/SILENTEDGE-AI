@@ -44,13 +44,15 @@ Indicator parameters are research defaults, not entry rules. Each market categor
 2. Normalization: common OHLCV format, UTC timestamps, duplicate/out-of-order detection, missing-candle checks, and stale-data detection.
 3. Analysis: trend, momentum, volatility, volume, liquidity, and market-structure features.
 4. Evidence scoring: trend (25), momentum (15), volatility (10), volume/liquidity (10), market structure (20), and multi-timeframe confirmation (20). A 60–69 score is WATCH; 70+ may produce a research BUY/SELL signal only when required evidence and coverage checks pass. The score is an alignment index, not a win probability.
-5. Multi-timeframe decision layer: 4H context, 1H confirmation, 15M setup, 5M confirmation. Conflicts or insufficient data produce WAIT.
-6. Backtesting: instrument-specific fees, spread, contract multiplier, slippage, funding/swap where relevant, no look-ahead bias, walk-forward and out-of-sample evaluation.
+5. Sequential decision layer: 4H/1H establish context; a fresh 15M liquidity sweep defines the setup; 5M displacement must occur after that sweep; a subsequent 5M BOS/CHoCH confirms structure; an active FVG reaction and candle evidence may support the entry. Stale, out-of-order, conflicting, or incomplete events produce WAIT. This is a mechanical OHLCV model, not proof of institutional activity.
+6. Evidence scoring: the weighted alignment score is a quality summary, not a probability. Correlated features (trend, MTF and Smart Money) are not independent observations; weights remain provisional until ablation and walk-forward comparisons show incremental out-of-sample value.
+7. Risk validation: fallback stop 1.5 ATR; structural stop must be on the correct side and no farther than 3 ATR; TP1 1R and TP2 2R remain research defaults.
+8. Backtesting: the existing simulator accepts explicit spread, slippage and commission assumptions, uses next-candle entries and pessimistic stop-first same-candle handling. Walk-forward folds are available; assumptions must be instrument-specific and include funding/swap where relevant before performance is interpreted.
 7. Paper execution: simulated fills, balances, positions, and an auditable journal.
 8. Research assistant: produces explanations and experiment proposals; all proposals require tests and explicit approval.
 
 ## Signal risk levels
-A proposed signal uses a structure-based stop when a valid one is supplied; otherwise its initial fallback stop is 1.5 ATR from entry. TP1 is initially 1R and TP2 2R. These are unvalidated research defaults. Signal generation is separate from execution and never places an order.
+A proposed signal uses a structure-based stop when a valid one is supplied; otherwise its initial fallback stop is 1.5 ATR from entry. Structural stops farther than 3 ATR are rejected and force WAIT. TP1 is initially 1R and TP2 2R. These are unvalidated research defaults. Signal generation is separate from execution and never places an order.
 
 ## Initial risk defaults
 - Maximum planned risk per trade: 1% of paper equity.

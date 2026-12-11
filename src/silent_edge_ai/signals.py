@@ -72,6 +72,7 @@ class SignalConfig:
     minimum_data_coverage: int = 80
     required_groups: frozenset[EvidenceGroup] = REQUIRED_GROUPS
     stop_atr_multiple: float = 1.5
+    max_stop_atr_multiple: float = 3.0
     tp1_r_multiple: float = 1.0
     tp2_r_multiple: float = 2.0
 
@@ -88,6 +89,8 @@ class SignalConfig:
             raise ValueError("Every required group must have a configured weight")
         if self.stop_atr_multiple <= 0 or self.tp1_r_multiple <= 0:
             raise ValueError("Stop and TP1 multiples must be positive")
+        if self.max_stop_atr_multiple < self.stop_atr_multiple:
+            raise ValueError("Maximum stop distance must be at least the fallback stop multiple")
         if self.tp2_r_multiple <= self.tp1_r_multiple:
             raise ValueError("TP2 multiple must be greater than TP1")
 
@@ -241,6 +244,12 @@ def generate_signal(
         tp2 = entry_price - risk_distance * policy.tp2_r_multiple
         if tp2 <= 0:
             return wait("WAIT: calculated sell target is not a valid positive price")
+
+    if risk_distance > atr * policy.max_stop_atr_multiple:
+        return wait(
+            "WAIT: structural stop is too far from entry "
+            f"({risk_distance / atr:.2f} ATR; maximum {policy.max_stop_atr_multiple:.2f} ATR)"
+        )
 
     reasons.append(f"directional alignment score: {score}/100")
     reasons.append(f"opposing alignment score: {opposing_score}/100")

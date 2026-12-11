@@ -1,10 +1,12 @@
 import asyncio
+
+import pytest
 from collections import deque
 from datetime import UTC, datetime, timedelta
 
 from silent_edge_ai.live_market import CandleUpdate
 from silent_edge_ai.models import Candle
-from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer
+from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer, SiftingIOLiveError
 
 
 def make_candles(count=220):
@@ -83,8 +85,6 @@ def test_analyzer_emits_initial_and_closed_five_minute_analysis(monkeypatch):
 
 
 def test_bootstrap_keeps_successful_symbols_when_another_symbol_fails(monkeypatch):
-    from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveError
-
     analyzer = SiftingIOLiveAnalyzer(
         rest_client=object(),
         stream_client=object(),
@@ -109,9 +109,6 @@ def test_bootstrap_keeps_successful_symbols_when_another_symbol_fails(monkeypatc
 
 
 def test_bootstrap_fails_when_no_symbol_has_usable_history(monkeypatch):
-    import pytest
-    from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveError
-
     analyzer = SiftingIOLiveAnalyzer(
         rest_client=object(),
         stream_client=object(),

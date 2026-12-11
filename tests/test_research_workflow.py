@@ -78,8 +78,10 @@ def test_workflow_imports_runs_persists_and_exports(tmp_path):
 
 
 def test_workflow_rejects_missing_timeframe_before_import(tmp_path):
-    with patch("silent_edge_ai.research_workflow.import_ohlcvt_csv") as importer:
-        with pytest.raises(ValueError, match="exactly 4h, 1h, 15m, and 5m"):
+    with (
+        patch("silent_edge_ai.research_workflow.import_ohlcvt_csv") as importer,
+        pytest.raises(ValueError, match="exactly 4h, 1h, 15m, and 5m"),
+    ):
             run_archive_experiment_workflow(
                 {"5m": (tmp_path / "5m.csv",)},
                 symbol="BTC/USD",
@@ -96,8 +98,10 @@ def test_workflow_rejects_missing_timeframe_before_import(tmp_path):
 def test_workflow_rejects_empty_archive_list(tmp_path):
     paths = {tf: (tmp_path / f"{tf}.csv",) for tf in ("4h", "1h", "15m", "5m")}
     paths["1h"] = ()
-    with patch("silent_edge_ai.research_workflow.import_ohlcvt_csv") as importer:
-        with pytest.raises(ValueError, match="at least one CSV archive"):
+    with (
+        patch("silent_edge_ai.research_workflow.import_ohlcvt_csv") as importer,
+        pytest.raises(ValueError, match="at least one CSV archive"),
+    ):
             run_archive_experiment_workflow(
                 paths,
                 symbol="BTC/USD",

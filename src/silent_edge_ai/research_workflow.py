@@ -12,15 +12,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from silent_edge_ai.archive import import_ohlcvt_csv
-from silent_edge_ai.archive_manager import HistoricalDataset, combine_archive_reports
+from silent_edge_ai.archive_manager import combine_archive_reports, HistoricalDataset
 from silent_edge_ai.backtest import BacktestConfig
 from silent_edge_ai.dashboard_html import export_experiment_dashboard
 from silent_edge_ai.experiment_registry import ExperimentRegistry, StoredExperiment
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.signals import SignalConfig
 from silent_edge_ai.strategy_experiments import (
-    StrategyExperimentReport,
     run_strategy_experiments,
+    StrategyExperimentReport,
 )
 
 

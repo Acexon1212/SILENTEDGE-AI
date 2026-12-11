@@ -16,7 +16,7 @@ from silent_edge_ai.archive_manager import combine_archive_reports
 from silent_edge_ai.causal import build_causal_setups
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES, analyze_market
-from silent_edge_ai.signals import EvidenceGroup, SignalAction, SIGNAL_CONFIGS
+from silent_edge_ai.signals import SIGNAL_CONFIGS, EvidenceGroup, SignalAction
 from silent_edge_ai.validation import chronological_walk_forward_splits
 
 TIMEFRAMES = ("5m", "15m", "1h", "4h")
@@ -86,7 +86,7 @@ def main() -> None:
             nonlocal total, qualified, watch, maximum_directional_score
             nonlocal fold_count
             if any(not visible[key] for key in REQUIRED_TIMEFRAMES):
-                return None
+                return
             analysis = analyze_market(
                 symbol="BTC/USD", category=MarketCategory.CRYPTO,
                 candles_by_timeframe=visible,
@@ -123,7 +123,6 @@ def main() -> None:
                 "QUALIFIED",
             )
             wait_reasons[terminal_reason] += 1
-            return None
 
         build_causal_setups(
             histories, inspect_decision,

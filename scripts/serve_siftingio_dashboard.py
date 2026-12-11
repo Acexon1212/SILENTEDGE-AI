@@ -139,7 +139,7 @@ class DashboardState:
             "candlestick_patterns_by_timeframe": {
                 timeframe: list(patterns)
                 for timeframe, patterns in analysis.candlestick_patterns_by_timeframe.items()
-            },\n            "candlestick_patterns_by_timeframe": {\n                timeframe: list(patterns)\n                for timeframe, patterns in analysis.candlestick_patterns_by_timeframe.items()\n            },
+            },
             "chart_patterns": list(analysis.latest_chart_patterns),
             "chart_patterns_by_timeframe": {
                 timeframe: list(patterns)

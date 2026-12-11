@@ -38,7 +38,7 @@ jobs:
           python -m ruff check src/silent_edge_ai/siftingio_market_data.py src/silent_edge_ai/siftingio_live_market_data.py src/silent_edge_ai/siftingio_live_analysis.py scripts/smoke_siftingio_analysis.py scripts/smoke_siftingio_live_analysis.py scripts/smoke_siftingio_live_observation.py scripts/smoke_siftingio_websocket.py tests/test_siftingio_market_data.py tests/test_siftingio_live_market_data.py tests/test_siftingio_live_analysis.py
       - name: Verify authenticated history and run initial analysis
         env:
-          SIFTINGIO_API_KEY: ${{ secrets.SIFTINGIO_API_KEY }}
+          SIFTINGIO_API_KEY: ${{ secrets.SIFTINGIO_API_KEY_ROTATED }}
         run: |
           if [ -n "$SIFTINGIO_API_KEY" ]; then
             python scripts/smoke_siftingio_live_analysis.py
@@ -48,12 +48,12 @@ jobs:
           fi
       - name: Observe a real closed 5-minute candle and analyzer refresh
         env:
-          SIFTINGIO_API_KEY: ${{ secrets.SIFTINGIO_API_KEY }}
+          SIFTINGIO_API_KEY: ${{ secrets.SIFTINGIO_API_KEY_ROTATED }}
         run: python scripts/smoke_siftingio_live_observation.py
       - name: Verify authenticated WebSocket snapshots
         if: always()
         env:
-          SIFTINGIO_API_KEY: ${{ secrets.SIFTINGIO_API_KEY }}
+          SIFTINGIO_API_KEY: ${{ secrets.SIFTINGIO_API_KEY_ROTATED }}
         run: |
           if [ -n "$SIFTINGIO_API_KEY" ]; then
             python scripts/smoke_siftingio_websocket.py

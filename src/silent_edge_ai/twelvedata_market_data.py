@@ -17,7 +17,7 @@ from urllib.parse import quote
 
 from websockets.exceptions import WebSocketException
 
-from silent_edge_ai.live_market import TradeTick
+from silent_edge_ai.live_market import CandleUpdate, LiveCandleAggregator, TradeTick
 
 TWELVE_DATA_WS_URL = "wss://ws.twelvedata.com/v1/quotes/price"
 TWELVE_DATA_STREAM_SYMBOLS = frozenset(
@@ -172,3 +172,16 @@ class TwelveDataPublicPriceClient:
                     )
                 await self._sleep(delay)
                 delay = min(delay * 2, self.maximum_reconnect_delay)
+
+    async def stream_candles(
+        self,
+        symbols: tuple[str, ...] = (
+            "EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD", "XAG/USD"
+        ),
+        aggregator: LiveCandleAggregator | None = None,
+    ) -> AsyncIterator[CandleUpdate]:
+        """Feed provider price updates into the shared provisional/closed candle engine."""
+        engine = aggregator or LiveCandleAggregator()
+        async for tick in self.stream_ticks(symbols):
+            for update in engine.ingest(tick):
+                yield update

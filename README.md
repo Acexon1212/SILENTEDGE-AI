@@ -212,3 +212,53 @@ instead of silently deduplicated. Gaps are reported and never filled. The
 combined dataset is an immutable in-memory research input; this stage does not
 download data, merge different symbols/timeframes, infer execution costs, or
 automatically run a backtest.
+
+
+### Archive-driven causal backtesting
+
+`silent_edge_ai.archive_backtest.run_archive_research_backtest()` connects the
+assembled offline datasets to the existing causal multi-timeframe setup
+generator and single-instrument simulator. Supply one assembled dataset for
+each required timeframe (4H, 1H, 15M and 5M), all for the same symbol, plus an
+explicit `MarketCategory` and `BacktestConfig`.
+
+The adapter rejects missing or extra timeframes, mismatched symbols, and
+dataset keys that do not match their declared timeframe. It reruns
+`analyze_market()` through the causal adapter so only fully closed candles
+are visible at each 5-minute decision. BUY/SELL research signals are passed
+to the backtester; WAIT signals are ignored. Entries remain next-candle-open
+only. The result retains the imported datasets and their source provenance
+alongside the setup count and backtest metrics.
+
+Example:
+
+```python
+from silent_edge_ai.archive_backtest import run_archive_research_backtest
+from silent_edge_ai.backtest import BacktestConfig
+from silent_edge_ai.instruments import MarketCategory
+
+result = run_archive_research_backtest(
+    {
+        "4h": btc_4h_dataset,
+        "1h": btc_1h_dataset,
+        "15m": btc_15m_dataset,
+        "5m": btc_5m_dataset,
+    },
+    category=MarketCategory.CRYPTO,
+    config=BacktestConfig(
+        initial_equity=1000,
+        risk_fraction=0.01,
+        spread_price=0.0,  # Replace with verified or explicitly labeled assumptions.
+        slippage_fraction=0.0,
+        commission_fraction_per_side=0.0,
+    ),
+)
+print(result.setups_count, result.result.expectancy)
+```
+
+The zero cost values above are illustrative placeholders only, not a claim
+that trading is cost-free. Use verified instrument-specific costs or clearly
+label assumptions; do not interpret results produced with incomplete costs as
+realistic performance. This adapter is still single-instrument and does not
+yet provide automated walk-forward performance reporting or portfolio-level
+concurrency.

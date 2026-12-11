@@ -1,0 +1,31 @@
+name: OKX live feed smoke test
+
+on:
+  push:
+    branches: [foundation]
+    paths:
+      - "src/silent_edge_ai/okx_market_data.py"
+      - "src/silent_edge_ai/live_market.py"
+      - "scripts/stream_okx_market.py"
+      - ".github/workflows/okx-live-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-feed-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install project
+        run: python -m pip install -e .
+      - name: Connect to OKX public BTC-USDT trades and build live candles
+        run: python scripts/stream_okx_market.py --symbols BTC/USDT --duration-seconds 45

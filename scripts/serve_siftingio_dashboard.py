@@ -11,7 +11,7 @@ import json
 import os
 import threading
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -138,7 +138,7 @@ class DashboardState:
         with self.lock:
             self.analyses[symbol] = payload
             last_candle = histories["5m"][-1]
-            self.ticks[symbol] = {"price": last_candle.close, "time": iso(last_candle.timestamp), "bid": None, "ask": None, "source": "Last closed 5m candle"}
+            self.ticks[symbol] = {"price": last_candle.close, "time": iso(last_candle.timestamp + timedelta(minutes=5)), "bid": None, "ask": None, "source": "Last closed 5m candle"}
             self.updated_at = iso(datetime.now(UTC))
             self.status = "CONNECTED"
 

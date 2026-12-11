@@ -59,3 +59,37 @@ def test_api_key_is_required(monkeypatch):
     monkeypatch.delenv("SIFTINGIO_API_KEY", raising=False)
     with pytest.raises(SiftingIOLiveError, match="not configured"):
         SiftingIOLiveClient()
+
+
+@pytest.mark.asyncio
+async def test_stream_candles_emits_closed_hourly_and_complete_four_hour_bars():
+    from datetime import timedelta
+
+    from silent_edge_ai.siftingio_live_market_data import SiftingIOLiveClient
+    from silent_edge_ai.live_market import TradeTick
+
+    start = datetime(2026, 1, 1, 0, tzinfo=UTC)
+
+    class FixtureClient(SiftingIOLiveClient):
+        async def stream_ticks(self):
+            for hour in range(6):
+                yield TradeTick(
+                    "EUR/USD", start + timedelta(hours=hour), 1.0 + hour, 0.0
+                )
+
+    client = FixtureClient(api_key="test")
+    updates = [item async for item in client.stream_candles()]
+    closed_hours = [
+        item for item in updates if item.interval_minutes == 60 and item.closed
+    ]
+    closed_four_hours = [
+        item for item in updates if item.interval_minutes == 240 and item.closed
+    ]
+    # First hourly bar is conservatively discarded because it may predate connect.
+    assert [item.candle.timestamp for item in closed_hours] == [
+        start + timedelta(hours=i) for i in (1, 2, 3, 4)
+    ]
+    assert len(closed_four_hours) == 1
+    assert closed_four_hours[0].candle.timestamp == start + timedelta(hours=0)
+    assert closed_four_hours[0].candle.open == 2.0
+    assert closed_four_hours[0].candle.close == 5.0

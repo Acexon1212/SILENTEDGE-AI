@@ -191,10 +191,33 @@ class SiftingIOLiveClient:
         """
         engine = aggregator or LiveCandleAggregator(intervals_minutes=(5, 15, 60))
         hourly_groups: dict[tuple[str, datetime], dict[datetime, Any]] = {}
+        first_closed: set[tuple[str, int]] = set()
         async for tick in self.stream_ticks():
             for update in engine.ingest(tick):
-                if update.interval_minutes != 60 or not update.closed:
+                key = (update.symbol, update.interval_minutes)
+                if not update.closed:
                     yield update
+                    continue
+                # The first observed bucket may have started before we connected.
+                # Drop it rather than treating a partial candle as a full one.
+                if key not in first_closed:
+                    first_closed.add(key)
+                    yield update
+                    continue
+                if update.interval_minutes != 60:
+                    yield update
+                    continue
+
+                # Keep the completed 1h candle visible to downstream analysis.
+                yield update
+                if update.missing_intervals_before:
+                    hourly_groups.pop(
+                        (update.symbol, datetime.fromtimestamp(
+                            int(update.candle.timestamp.timestamp()) // 14400 * 14400,
+                            tz=UTC,
+                        )),
+                        None,
+                    )
                     continue
 
                 hour = update.candle.timestamp

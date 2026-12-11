@@ -1,6 +1,11 @@
 name: SILENT EDGE AI 30-minute market scan
 
 on:
+  push:
+    branches: [foundation]
+    paths:
+      - "scripts/run_scheduled_market_scan.py"
+      - ".github/workflows/market-scan-30m.yml"
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:

@@ -60,6 +60,28 @@ function drawChart(a,tick){const canvas=$('chart'),ctx=canvas.getContext('2d'),r
 const left=10,right=62,top=14,bottom=24,cw=w-left-right,ch=h-top-bottom,shown=bars.slice(-Math.min(90,bars.length)),lo=Math.min(...shown.map(b=>b.low)),hi=Math.max(...shown.map(b=>b.high)),span=hi-lo||Math.max(hi*.001,.00001),y=p=>top+(hi-p)/span*ch,step=cw/shown.length,bw=Math.max(2,step*.62);
 for(let i=0;i<=4;i++){const yy=top+ch*i/4;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(left+cw,yy);ctx.stroke();ctx.fillText(fmt(hi-span*i/4,selected.includes('JPY')?3:5),left+cw+5,yy+3)}
 shown.forEach((b,i)=>{const xx=left+i*step+step/2,up=b.close>=b.open;ctx.strokeStyle=up?'#35c99a':'#f07883';ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.moveTo(xx,y(b.high));ctx.lineTo(xx,y(b.low));ctx.stroke();const yo=y(Math.max(b.open,b.close)),bh=Math.max(1,Math.abs(y(b.open)-y(b.close)));ctx.fillRect(xx-bw/2,yo,bw,bh)});
+const structure=a?.structures?.[tf];
+const events=(structure?.events||[]).filter(e=>['BOS','CHOCH'].includes(String(e.kind||'').toUpperCase()));
+const candleTime=b=>{const v=b.timestamp??b.time??b.open_time;const n=typeof v==='number'?(v<1e12?v*1000:v):Date.parse(v);return Number.isFinite(n)?n:null};
+const firstTime=candleTime(shown[0]),lastTime=candleTime(shown[shown.length-1]);
+if(firstTime!==null&&lastTime!==null&&lastTime>firstTime){
+events.forEach(e=>{
+const price=Number(e.price),raw=e.timestamp??e.time,et=typeof raw==='number'?(raw<1e12?raw*1000:raw):Date.parse(raw);
+if(!Number.isFinite(price)||!Number.isFinite(et)||et<firstTime||et>lastTime)return;
+const yy=y(price);if(yy<top||yy>top+ch)return;
+const kind=String(e.kind).toUpperCase(),dir=String(e.direction||'').toUpperCase(),bull=dir==='BULLISH';
+const color=bull?'#35c99a':'#f07883';
+const idx=shown.findIndex(b=>{const bt=candleTime(b);return bt!==null&&bt>=et});
+const xx=left+Math.max(0,idx<0?shown.length-1:idx)*step+step/2;
+ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=1;ctx.setLineDash([5,3]);ctx.beginPath();ctx.moveTo(xx,yy);ctx.lineTo(left+cw,yy);ctx.stroke();ctx.setLineDash([]);
+const label=kind+(dir==='BULLISH'?' ↑':dir==='BEARISH'?' ↓':'');
+ctx.font='bold 10px system-ui';const tw=ctx.measureText(label).width+10;
+const lx=Math.min(left+cw-tw,Math.max(left,xx+3));
+ctx.fillRect(lx,Math.max(top,Math.min(top+ch-15,yy-14)),tw,14);
+ctx.fillStyle='#08111b';ctx.fillText(label,lx+5,Math.max(top+10,Math.min(top+ch-5,yy-4)));
+ctx.restore();
+});
+}
 const last=shown[shown.length-1];ctx.fillStyle='#8fa1b7';ctx.fillText(time(last.time),left,h-5);
 if(tick?.price){const yy=y(tick.price);if(yy>=top&&yy<=top+ch){const label=tick.source==='Last closed 5m candle'?'LAST CLOSE ':'LIVE ';ctx.strokeStyle='#e7b86d';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(left+cw,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#e7b86d';ctx.fillText(label+fmt(tick.price,selected.includes('JPY')?3:5),left+4,Math.max(11,yy-5))}}
 }

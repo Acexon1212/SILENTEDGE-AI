@@ -45,6 +45,32 @@ def enum_value(value: Any) -> Any:
     return value.value if isinstance(value, Enum) else value
 
 
+def _fvg_status(gap: Any, candles: list[Any]) -> str:
+    """Classify a closed-candle FVG by subsequent price interaction."""
+    later = candles[gap.candle_index + 1:]
+    if not later:
+        return "FRESH"
+    if gap.direction == "BULLISH":
+        if any(c.close < gap.lower for c in later):
+            return "INVALIDATED"
+        if any(c.low <= gap.lower for c in later):
+            return "FILLED"
+        if any(c.low <= (gap.lower + gap.upper) / 2 for c in later):
+            return "MIDPOINT MITIGATED"
+        if any(c.low <= gap.upper for c in later):
+            return "TOUCHED"
+    else:
+        if any(c.close > gap.upper for c in later):
+            return "INVALIDATED"
+        if any(c.high >= gap.upper for c in later):
+            return "FILLED"
+        if any(c.high >= (gap.lower + gap.upper) / 2 for c in later):
+            return "MIDPOINT MITIGATED"
+        if any(c.high >= gap.lower for c in later):
+            return "TOUCHED"
+    return "FRESH"
+
+
 class DashboardState:
     def __init__(self) -> None:
         self.lock = threading.RLock()
@@ -84,9 +110,19 @@ class DashboardState:
                     for item in structure.events[-12:]
                 ],
                 "gaps": [
-                    {"direction": item.direction, "lower": item.lower, "upper": item.upper,
-                     "time": iso(item.time)}
-                    for item in structure.fair_value_gaps[-12:]
+                    {
+                        "direction": gap.direction,
+                        "lower": gap.lower,
+                        "upper": gap.upper,
+                        "midpoint": (gap.lower + gap.upper) / 2,
+                        "size": gap.upper - gap.lower,
+                        "size_percent": ((gap.upper - gap.lower) / max(abs(gap.lower), 1e-12)) * 100,
+                        "time": iso(gap.time),
+                        "age_bars": max(0, len(histories[timeframe]) - 1 - gap.candle_index),
+                        "status": _fvg_status(gap, histories[timeframe]),
+                        "last_close": histories[timeframe][-1].close,
+                    }
+                    for gap in structure.fair_value_gaps[-20:]
                 ],
                 "swings": [
                     {"kind": item.kind, "price": item.price, "pivot_time": iso(item.pivot_time),

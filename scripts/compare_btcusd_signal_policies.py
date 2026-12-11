@@ -41,7 +41,7 @@ def _financial_metrics(trades, initial_equity: float) -> dict:
     }
 
 
-def summarize_variant(result) -> dict:
+def summarize_variant(result, initial_equity: float) -> dict:
     folds = []
     trades = []
     for fold in result.report.folds:
@@ -63,14 +63,14 @@ def summarize_variant(result) -> dict:
             "daily_drawdown_halts": fold.result.daily_drawdown_halts,
         })
     wins = sum(t.net_pnl > 0 for t in trades)
-    metrics = _financial_metrics(trades, 10_000.0)
+    metrics = _financial_metrics(trades, initial_equity)
     # Each daily fold starts from the same reference equity; take the worst
     # fold drawdown rather than stitching independent fold curves together.
     metrics["max_drawdown_usd"] = max(
         (fold.result.max_drawdown * fold.result.initial_equity for fold in result.report.folds),
         default=0.0,
     )
-    metrics["max_drawdown_percent"] = metrics["max_drawdown_usd"] / 10_000.0 * 100
+    metrics["max_drawdown_percent"] = metrics["max_drawdown_usd"] / initial_equity * 100
     return {
         "name": result.name,
         "configuration_fingerprint": result.configuration_fingerprint,
@@ -137,9 +137,11 @@ def main() -> None:
     }
     scenario_results = []
     shared_analysis_cache = {}
-    for scenario_name, (spread, slippage, commission) in cost_scenarios.items():
+    capital_scenarios = (10.0, 50.0)
+    for initial_equity in capital_scenarios:
+      for scenario_name, (spread, slippage, commission) in cost_scenarios.items():
         backtest_config = BacktestConfig(
-            initial_equity=10_000.0,
+            initial_equity=initial_equity,
             risk_fraction=0.01,
             spread_price=spread,
             slippage_fraction=slippage,
@@ -159,6 +161,8 @@ def main() -> None:
             analysis_cache=shared_analysis_cache,
         )
         scenario_results.append({
+            "starting_balance_usd": initial_equity,
+            "risk_budget_per_trade_usd": initial_equity * backtest_config.risk_fraction,
             "scenario": scenario_name,
             "assumptions": {
                 "quoted_spread_usd": spread,
@@ -168,7 +172,7 @@ def main() -> None:
                 "commission_basis_points_per_side": commission * 10_000,
                 "assumption_note": "Illustrative stress input, not a verified Bitfinex fee or live spread.",
             },
-            "variants": [summarize_variant(item) for item in report.variants],
+            "variants": [summarize_variant(item, initial_equity) for item in report.variants],
         })
     payload = {
         "status": "COMPLETED",
@@ -184,7 +188,7 @@ def main() -> None:
             "scenarios": list(cost_scenarios),
         },
         "risk_model": {
-            "reference_equity_usd": 10000.0,
+            "starting_balances_usd": list(capital_scenarios),
             "risk_fraction": 0.01,
             "daily_drawdown_limit": 0.02,
             "single_position_backtest": True,
@@ -196,7 +200,9 @@ def main() -> None:
             "A 30-trade threshold is only a minimum review label, not statistical proof.",
             "Variants were specified before this comparison and are not automatically selected.",
             "The FVG counterfactual from the gate diagnostic is not yet integrated into this trade-outcome comparison.",
-            "Each out-of-sample fold resets to the same $10,000 reference equity; aggregate dollar P&L sums fold results and is not a compounded live equity curve.",
+            "Each out-of-sample fold resets to the selected $10 or $50 starting balance; aggregate dollar P&L sums independent fold results and is not a compounded live equity curve.",
+            "Minimum order size, minimum notional, venue-specific quantity steps, and account-level fee tiers are not modeled because verified Bitfinex execution constraints have not been supplied.",
+            "The $10 and $50 tests use 1% fractional risk ($0.10 and $0.50 respectively); dollar outcomes are simulation outputs, not a claim that every modeled order is executable on a venue.",
             "Historical results do not predict future performance.",
         ],
     }

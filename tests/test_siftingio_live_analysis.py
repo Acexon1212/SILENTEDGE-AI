@@ -1,12 +1,15 @@
 import asyncio
-
-import pytest
 from collections import deque
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from silent_edge_ai.live_market import CandleUpdate
 from silent_edge_ai.models import Candle
-from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer, SiftingIOLiveError
+from silent_edge_ai.siftingio_live_analysis import (
+    SiftingIOLiveAnalyzer,
+    SiftingIOLiveError,
+)
 
 
 def make_candles(count=220):

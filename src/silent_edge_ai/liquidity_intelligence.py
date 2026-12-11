@@ -157,7 +157,7 @@ def analyze_liquidity_intelligence(
     rr_qualified = rr >= 4.0 if rr is not None else None
 
     sweep_direction = (
-        1 if latest_sweep.direction == "BULLISH"
+        1 if latest_sweep is not None and latest_sweep.direction == "BULLISH"
         else -1 if latest_sweep is not None else None
     )
     displacement_direction = (

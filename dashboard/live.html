@@ -85,6 +85,20 @@ ctx.fillStyle='#08111b';ctx.fillText(label,lx+5,Math.max(top+10,Math.min(top+ch-
 ctx.restore();
 });
 }
+const gaps=structure?.gaps||[];
+gaps.forEach(g=>{
+const raw=g.time,gt=typeof raw==='number'?(raw<1e12?raw*1000:raw):Date.parse(raw);
+if(!Number.isFinite(gt)||gt<firstTime||gt>lastTime)return;
+const xIndex=shown.findIndex(b=>{const bt=candleTime(b);return bt!==null&&bt>=gt});
+const x0=left+Math.max(0,xIndex)*step;
+const yTop=y(g.upper),yBottom=y(g.lower);
+if(yBottom<top||yTop>top+ch)return;
+const bull=g.direction==='BULLISH';
+ctx.save();ctx.fillStyle=bull?'rgba(53,201,154,.13)':'rgba(240,120,131,.13)';ctx.strokeStyle=bull?'rgba(53,201,154,.8)':'rgba(240,120,131,.8)';
+ctx.fillRect(x0,Math.max(top,yTop),left+cw-x0,Math.min(top+ch,yBottom)-Math.max(top,yTop));
+ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(x0,y((g.lower+g.upper)/2));ctx.lineTo(left+cw,y((g.lower+g.upper)/2));ctx.stroke();ctx.setLineDash([]);
+ctx.fillStyle=ctx.strokeStyle;ctx.font='bold 9px system-ui';ctx.fillText((bull?'BULL':'BEAR')+' FVG · '+g.status,Math.min(left+cw-90,x0+3),Math.max(top+10,Math.max(top,yTop)+10));ctx.restore();
+});
 const last=shown[shown.length-1];ctx.fillStyle='#8fa1b7';ctx.fillText(time(last.time),left,h-5);
 if(tick?.price){const yy=y(tick.price);if(yy>=top&&yy<=top+ch){const label=tick.source==='Last closed 5m candle'?'LAST CLOSE ':'LIVE ';ctx.strokeStyle='#e7b86d';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(left+cw,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#e7b86d';ctx.fillText(label+fmt(tick.price,selected.includes('JPY')?3:5),left+4,Math.max(11,yy-5))}}
 }

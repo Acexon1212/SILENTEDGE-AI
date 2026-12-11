@@ -6,6 +6,7 @@ orders, or estimate execution costs.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 
 from silent_edge_ai.backtest import BacktestSetup
 from silent_edge_ai.causal import build_causal_setups
@@ -22,13 +23,17 @@ def build_pipeline_setups(
     candles_by_timeframe: Mapping[str, Sequence[Candle]],
     signal_config: SignalConfig | None = None,
     decision_timeframe: str = "5m",
+    decision_start_time: datetime | None = None,
+    max_history_candles: int | None = None,
 ) -> tuple[BacktestSetup, ...]:
-    """Generate backtest setups by rerunning the actual signal pipeline causally.
+    """Generate research setups from fully closed candles.
 
     The callback receives only fully closed candles. An incomplete timeframe
-    history produces no setup for that decision. BUY/SELL signals become
-    BacktestSetup records using the signal's stop and TP2; WAIT or missing
-    levels are discarded. Backtest entries still occur on the next candle.
+    history produces no setup for that decision. Optional decision_start_time
+    skips training-period decisions, while max_history_candles bounds the
+    rolling indicator/structure context for practical out-of-sample runs.
+    BUY/SELL signals become BacktestSetup records using the signal's stop and
+    TP2; WAIT or missing levels are discarded. Entries still occur next bar.
     """
     missing = set(REQUIRED_TIMEFRAMES) - set(candles_by_timeframe)
     if missing:
@@ -62,4 +67,6 @@ def build_pipeline_setups(
         candles_by_timeframe,
         build_setup,
         decision_timeframe=decision_timeframe,
+        decision_start_time=decision_start_time,
+        max_history_candles=max_history_candles,
     )

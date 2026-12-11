@@ -148,6 +148,9 @@ def test_html_dashboard_exports_saved_data_without_external_assets(tmp_path):
     html = output.read_text(encoding="utf-8")
     assert output.exists()
     assert "SILENT EDGE AI" in html
+    assert "Out-of-sample equity paths" in html
+    assert "Trade R-multiple distribution" in html
+    assert "Maximum fold drawdown" in html
     assert "BTC/USD" in html
     assert "INSUFFICIENT_SAMPLE" in html
     assert "__DATA__" not in html

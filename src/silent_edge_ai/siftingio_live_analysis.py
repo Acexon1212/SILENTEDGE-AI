@@ -64,6 +64,7 @@ class SiftingIOLiveAnalyzer:
         self.history_limit = history_limit
         self._status_callback = status_callback
         self._history: dict[str, dict[str, deque[Candle]]] = {}
+        self.bootstrap_errors: dict[str, str] = {}
         self._bootstrapped = False
 
     def _status(self, message: str) -> None:
@@ -90,7 +91,7 @@ class SiftingIOLiveAnalyzer:
             symbol,
             minimum=200,
             page_limit=self.history_limit,
-            max_pages=1,
+            max_pages=5,
         )
         now = datetime.now(UTC)
         closed = self._closed_only(raw, now=now)
@@ -118,8 +119,21 @@ class SiftingIOLiveAnalyzer:
 
     def bootstrap(self) -> None:
         """Load sufficient REST history before any live updates are analyzed."""
+        self.bootstrap_errors.clear()
         for symbol in self.symbols:
-            self._bootstrap_symbol(symbol)
+            try:
+                self._bootstrap_symbol(symbol)
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
+                self.bootstrap_errors[symbol] = f"{type(exc).__name__}: {exc}"
+                self._status(f"Bootstrap failed for {symbol}: {self.bootstrap_errors[symbol]}")
+        if not self._history:
+            details = "; ".join(
+                f"{symbol}: {error}" for symbol, error in self.bootstrap_errors.items()
+            )
+            raise SiftingIOLiveError(
+                f"No SiftingIO markets could be bootstrapped: {details}",
+                code="bootstrap_failed",
+            )
         self._bootstrapped = True
 
     def _analyze(self, symbol: str, *, initial: bool) -> SiftingIOLiveAnalysisUpdate:
@@ -155,7 +169,8 @@ class SiftingIOLiveAnalyzer:
             await asyncio.to_thread(self.bootstrap)
 
         for symbol in self.symbols:
-            yield self._analyze(symbol, initial=True)
+            if symbol in self._history:
+                yield self._analyze(symbol, initial=True)
 
         resync_pending: set[str] = set()
         async with aclosing(self.stream_client.stream_candles()) as candle_stream:

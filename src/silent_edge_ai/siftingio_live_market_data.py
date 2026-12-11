@@ -202,7 +202,6 @@ class SiftingIOLiveClient:
                 # Drop it rather than treating a partial candle as a full one.
                 if key not in first_closed:
                     first_closed.add(key)
-                    yield update
                     continue
                 if update.interval_minutes != 60:
                     yield update

@@ -1,40 +1,23 @@
 # SILENT EDGE AI market-data coverage
 
-## Verified live data
+## Dashboard instrument coverage
 
-| Instruments | Provider | Status |
-|---|---|---|
-| BTC/USDT, ETH/USDT, SOL/USDT | OKX public spot trades | Live smoke test passed |
-| BTC/USD, ETH/USD, SOL/USD | Kraken public OHLC | REST history/current closed candles only; not live WebSocket |
+| Instruments | Provider | Feed mode | Status |
+|---|---|---|---|
+| BTC/USD, ETH/USD, SOL/USD | Kraken public OHLC | REST polling; closed 5m candle triggers refreshed 5m/15m/1h/4h history | Integrated; live history smoke test required |
+| BTC/USDT, ETH/USDT, SOL/USDT | OKX public spot trades + REST history | WebSocket trades with confirmed REST candle bootstrap | Live WebSocket smoke test passed |
+| EUR/USD, GBP/USD, USD/JPY, XAU/USD, XAG/USD | SiftingIO | Authenticated WebSocket quotes plus REST candle history | Live observation workflow passed |
 
-## Free alternative provider under validation
+## Provider distinctions and limitations
 
-BiQuote is being evaluated as a no-key source for FX, metals and index CFDs. Its public API documents REST quotes, OHLC candles and a SignalR live stream. The feed is sourced from MT5/broker quotes and is indicative, not an exchange-authoritative price.
+- Kraken USD crypto pairs use Kraken public OHLC REST, not a WebSocket. The analyzer polls the 5m interval and refreshes all four closed-candle timeframes when a new 5m candle appears. It is not a tick-by-tick quote feed.
+- OKX USDT pairs use public spot trade WebSocket events and confirmed REST history candles.
+- FX/metals use SiftingIO quote midpoint updates. The provider stream does not supply consolidated traded volume; volume-based conditions remain unavailable for these instruments.
+- USD and USDT crypto pairs are separate markets and are never treated as interchangeable.
+- All signal calculations use closed candles. The forming Kraken candle is excluded by the public-data adapter.
+- No private exchange credentials, account access, or order-placement endpoints are used.
+- A passing unit test does not prove provider uptime. The provider smoke workflows separately verify public feed availability.
 
-Initial integration:
-- biquote_market_data.py provides read-only latest quote, active-symbol discovery and OHLC retrieval.
-- Canonical FX/metals mapping: EUR/USD, GBP/USD, USD/JPY, XAU/USD and XAG/USD.
-- Index aliases are not enabled by assumption. The live symbol catalogue must confirm exact US100/US500/US30 instruments before mapping them.
-- OHLC bars are a rolling window, not a deep historical archive: documented limits include 288 M5, 192 M15, 168 H1 and 180 H4 bars.
-- FX/CFD volume is zero, not exchange-traded volume. tickVolume is retained separately and must not be treated as traded volume.
-- The provider quote timestamp, source, spread, market state and staleness fields are preserved.
-- Live WebSocket/SignalR streaming has not yet been integrated; the first workflow validates REST availability and data quality.
+## Remaining operational requirements
 
-## Twelve Data fallback
-
-Twelve Data remains an optional candidate for EUR/USD, GBP/USD, USD/JPY, XAU/USD and XAG/USD. Its public price WebSocket adapter is credential-gated and not live-verified until a real key is configured and symbols receive successful subscription acknowledgements and updates.
-
-Important distinctions:
-- Twelve Data requires an API key.
-- Full WebSocket access is listed for Pro (individual) and Venture (business) plans; Basic/Grow testing is limited to trial symbols and up to eight subscriptions.
-- A price event is not a trade print. The adapter assigns zero trade volume; volume-based signals must remain unavailable/neutral unless a true volume source is separately verified.
-
-## Index coverage
-
-US100, US500 and US30 are not mapped to ETF proxies or similarly named CFDs. A direct provider symbol, contract specification, session calendar and data terms must be verified before enabling them.
-
-## Data integrity and safety
-
-Every provider/instrument pair keeps its own price history. USD and USDT crypto pairs remain distinct. Missing intervals are reported, not fabricated. Intrabar updates may update provisional chart candles; confirmed analysis must use closed candles only. No broker credentials or order-placement APIs are used.
-
-Validation note: adapter unit tests are maintained separately from provider uptime checks; a green unit suite does not imply live-feed availability.
+The combined dashboard code is not proof of a deployed service. It still requires a persistent host, server-side SiftingIO key, dashboard credentials, HTTPS, and live runtime verification for each provider.

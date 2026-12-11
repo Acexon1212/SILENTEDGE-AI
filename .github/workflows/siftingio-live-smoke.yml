@@ -38,3 +38,5 @@ jobs:
           else
             echo "Live test skipped: add SIFTINGIO_API_KEY in repository Actions secrets."
           fi
+
+# Triggered by repository updates so the authenticated smoke check can run without manual dispatch.

@@ -77,9 +77,9 @@ def test_rejects_unsupported_timeframe(tmp_path):
 def test_imports_bitfinex_six_column_ohlcv_csv_without_fake_trade_count(tmp_path):
     path = write_csv(
         tmp_path,
-        "timestamp,open,high,low,close,volume\\n"
-        "1765454400,100,102,99,101,12.5\\n"
-        "1765454700,101,103,100,102,15.0\\n",
+        "timestamp,open,high,low,close,volume\n"
+        "1765454400,100,102,99,101,12.5\n"
+        "1765454700,101,103,100,102,15.0\n",
     )
     report = import_ohlcvt_csv(path, symbol="BTC/USD", timeframe="5m")
     assert report.candle_count == 2

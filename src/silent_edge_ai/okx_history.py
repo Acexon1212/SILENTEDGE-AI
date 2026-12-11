@@ -10,8 +10,8 @@ from collections.abc import Callable
 from math import isfinite
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 from typing import Any
+from urllib.request import Request, urlopen
 
 from silent_edge_ai.models import Candle
 

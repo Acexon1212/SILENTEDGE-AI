@@ -17,12 +17,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from silent_edge_ai.okx_live_analysis import OKXLiveAnalyzer
 from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer
 from silent_edge_ai.siftingio_live_market_data import SiftingIOLiveClient
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML_PATH = ROOT / "dashboard" / "live.html"
-SYMBOLS = ("EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD", "XAG/USD")
+FX_METAL_SYMBOLS = ("EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD", "XAG/USD")
+CRYPTO_SYMBOLS = ("BTC/USDT", "ETH/USDT", "SOL/USDT")
+SYMBOLS = CRYPTO_SYMBOLS + FX_METAL_SYMBOLS
 
 
 def authorization_matches(header: str | None, username: str, password: str) -> bool:
@@ -136,14 +139,14 @@ class DashboardState:
             self.updated_at = iso(datetime.now(UTC))
             self.status = "CONNECTED"
 
-    def snapshot(self, client: SiftingIOLiveClient) -> dict[str, Any]:
+    def snapshot(self, client: SiftingIOLiveClient, okx_client: Any | None = None) -> dict[str, Any]:
         with self.lock:
             ticks = dict(self.ticks)
             analyses = dict(self.analyses)
             status = self.status
             message = self.status_message
             updated = self.updated_at
-        for symbol, tick in client.latest_ticks.items():
+        for symbol, tick in {**(okx_client.latest_ticks if okx_client else {}), **client.latest_ticks}.items():
             ticks[symbol] = {
                 "price": tick.price,
                 "time": iso(tick.timestamp),
@@ -158,14 +161,14 @@ class DashboardState:
         return {
             "product": "SILENT EDGE AI",
             "mode": "READ_ONLY",
-            "provider": "SiftingIO",
+            "provider": "OKX + SiftingIO",
             "status": status,
             "status_message": message,
             "server_time": iso(now),
             "last_update": updated,
             "markets": {symbol: {"tick": ticks.get(symbol), "analysis": analyses.get(symbol)}
                         for symbol in SYMBOLS},
-            "disclaimer": "Analysis only. FX/metals stream supplies quote midpoints, not traded volume. No orders are placed.",
+            "disclaimer": "Analysis only. Crypto uses OKX spot trades; FX/metals use SiftingIO quote midpoints without consolidated traded volume. No orders are placed.",
         }
 
 
@@ -175,10 +178,15 @@ def main() -> None:
     state = DashboardState()
     client = SiftingIOLiveClient(status_callback=state.set_status)
     analyzer = SiftingIOLiveAnalyzer(stream_client=client, status_callback=state.set_status)
+    okx_analyzer = OKXLiveAnalyzer(status_callback=state.set_status)
+    okx_client = okx_analyzer.stream_client
+
+    async def consume_one(source: Any) -> None:
+        async for update in source.stream_analyses():
+            state.update(source, update.symbol, update.analysis)
 
     async def consume() -> None:
-        async for update in analyzer.stream_analyses():
-            state.update(analyzer, update.symbol, update.analysis)
+        await asyncio.gather(consume_one(analyzer), consume_one(okx_analyzer))
 
     def feed_thread() -> None:
         try:
@@ -196,7 +204,7 @@ def main() -> None:
                 self.send_header("Content-Type", "text/plain; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
             elif self.path == "/api/state":
-                body = json.dumps(state.snapshot(client), allow_nan=False).encode()
+                body = json.dumps(state.snapshot(client, okx_client), allow_nan=False).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")

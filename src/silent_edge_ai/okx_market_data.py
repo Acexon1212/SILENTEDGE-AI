@@ -114,6 +114,7 @@ class OKXPublicTradesClient:
         self._connector = connector
         self._sleep = sleep
         self._status_callback = status_callback
+        self.latest_ticks: dict[str, TradeTick] = {}
 
     async def stream_ticks(
         self, symbols: tuple[str, ...] = ("BTC/USDT",)
@@ -162,6 +163,7 @@ class OKXPublicTradesClient:
                         if raw_message == "pong" or raw_message == b"pong":
                             continue
                         for tick in parse_okx_trade_message(raw_message):
+                            self.latest_ticks[tick.symbol] = tick
                             yield tick
             except asyncio.CancelledError:
                 raise

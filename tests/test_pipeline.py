@@ -5,7 +5,8 @@ import pytest
 
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.models import Candle
-from silent_edge_ai.pipeline import analyze_market, rescore_market_analysis
+from silent_edge_ai.structure import FairValueGap, StructureAnalysis
+from silent_edge_ai.pipeline import _fvg_vote, analyze_market, rescore_market_analysis
 from silent_edge_ai.signals import SIGNAL_CONFIGS, EvidenceGroup, SignalAction
 
 
@@ -165,3 +166,48 @@ def test_forex_friday_close_is_checked_at_candle_close():
     )
     assert result.market_status == "CLOSED"
     assert result.signal.action is SignalAction.WAIT
+
+
+
+def test_bullish_fvg_reaction_votes_bullish():
+    candles = make_candles(4)
+    candles[-1] = replace(candles[-1], open=101.7, high=102.2, low=101.6, close=101.9)
+    gap = FairValueGap(
+        direction="BULLISH", lower=101.0, upper=102.0,
+        time=candles[2].timestamp, candle_index=2,
+        middle_candle_time=candles[1].timestamp,
+    )
+    assert _fvg_vote(candles, StructureAnalysis((), (), (gap,))) == 1
+
+
+def test_bearish_fvg_reaction_votes_bearish():
+    candles = make_candles(4)
+    candles[-1] = replace(candles[-1], open=101.3, high=101.4, low=100.6, close=101.1)
+    gap = FairValueGap(
+        direction="BEARISH", lower=101.0, upper=102.0,
+        time=candles[2].timestamp, candle_index=2,
+        middle_candle_time=candles[1].timestamp,
+    )
+    assert _fvg_vote(candles, StructureAnalysis((), (), (gap,))) == -1
+
+
+def test_bullish_fvg_close_through_invalidation_is_ignored():
+    candles = make_candles(4)
+    candles[-1] = replace(candles[-1], open=100.8, high=101.2, low=100.5, close=100.9)
+    gap = FairValueGap(
+        direction="BULLISH", lower=101.0, upper=102.0,
+        time=candles[2].timestamp, candle_index=2,
+        middle_candle_time=candles[1].timestamp,
+    )
+    assert _fvg_vote(candles, StructureAnalysis((), (), (gap,))) is None
+
+
+def test_bearish_fvg_full_traversal_is_ignored():
+    candles = make_candles(4)
+    candles[-1] = replace(candles[-1], open=101.5, high=102.1, low=100.8, close=101.2)
+    gap = FairValueGap(
+        direction="BEARISH", lower=101.0, upper=102.0,
+        time=candles[2].timestamp, candle_index=2,
+        middle_candle_time=candles[1].timestamp,
+    )
+    assert _fvg_vote(candles, StructureAnalysis((), (), (gap,))) is None

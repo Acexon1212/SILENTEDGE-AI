@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, datetime
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -115,12 +116,12 @@ def test_minute_aggregation_does_not_fill_missing_minute():
 
 def test_historical_request_retries_temporary_server_errors(monkeypatch):
     import silent_edge_ai.siftingio_market_data as market_data
-    from urllib.error import HTTPError
 
     attempts = {"count": 0}
 
     class Response:
-        headers = {}
+        def __init__(self):
+            self.headers = {}
 
         def __enter__(self):
             return self

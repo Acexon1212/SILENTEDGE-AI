@@ -1,0 +1,213 @@
+"""Validate the real Bitfinex BTC/USD archive and run a small OOS pilot.
+
+The pilot is a diagnostic, not a performance claim: it evaluates one final
+24-hour 5m test block with zero spread, commission, and slippage because no
+verified execution-cost schedule has been selected. It never places orders.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from datetime import UTC, timedelta
+from pathlib import Path
+
+from silent_edge_ai.archive import import_ohlcvt_csv
+from silent_edge_ai.archive_manager import combine_archive_reports
+from silent_edge_ai.backtest import BacktestConfig
+from silent_edge_ai.dashboard_html import export_experiment_dashboard
+from silent_edge_ai.experiment_registry import ExperimentRegistry
+from silent_edge_ai.instruments import MarketCategory
+from silent_edge_ai.research_workflow import run_archive_experiment_workflow
+
+
+TIMEFRAMES = ("5m", "15m", "1h", "4h")
+TEST_CANDLES = 288  # One UTC day of 5-minute candles.
+
+
+def _verify_4h_aggregation(hourly, four_hourly) -> int:
+    by_time = {candle.timestamp: candle for candle in hourly}
+    checked = 0
+    for candle in four_hourly:
+        if candle.timestamp.minute or candle.timestamp.second:
+            raise ValueError("4h candle is not aligned to a UTC hour")
+        if candle.timestamp.hour % 4:
+            raise ValueError("4h candle is not aligned to a UTC 4-hour boundary")
+        group = [
+            by_time.get(candle.timestamp + timedelta(hours=offset))
+            for offset in range(4)
+        ]
+        if any(item is None for item in group):
+            raise ValueError("4h candle has no complete four-candle 1h source group")
+        first, second, third, fourth = group
+        expected = (
+            first.open,
+            max(item.high for item in group),
+            min(item.low for item in group),
+            fourth.close,
+            sum(item.volume for item in group),
+        )
+        actual = (
+            candle.open, candle.high, candle.low, candle.close, candle.volume
+        )
+        if any(
+            not math.isclose(a, b, rel_tol=1e-10, abs_tol=1e-8)
+            for a, b in zip(actual, expected)
+        ):
+            raise ValueError(f"4h OHLCV does not match its 1h source candles at {candle.timestamp}")
+        checked += 1
+    return checked
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--archive-dir", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    args = parser.parse_args()
+
+    archive_dir = args.archive_dir
+    output_dir = args.output_dir
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    reports = {
+        timeframe: import_ohlcvt_csv(
+            archive_dir / f"BTCUSD_{timeframe}.csv",
+            symbol="BTC/USD",
+            timeframe=timeframe,
+        )
+        for timeframe in TIMEFRAMES
+    }
+    datasets = {
+        timeframe: combine_archive_reports((report,))
+        for timeframe, report in reports.items()
+    }
+
+    verified_4h_bars = _verify_4h_aggregation(
+        datasets["1h"].candles, datasets["4h"].candles
+    )
+    manifest_path = archive_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("provider") != "Bitfinex public REST API":
+        raise ValueError("Archive manifest provider does not match Bitfinex")
+    if manifest.get("market") != "BTC/USD spot (tBTCUSD)":
+        raise ValueError("Archive manifest market does not match BTC/USD spot")
+    for timeframe, dataset in datasets.items():
+        declared = manifest.get("timeframes", {}).get(timeframe, {}).get("candles")
+        if declared != dataset.candle_count:
+            raise ValueError(f"{timeframe} manifest count does not match imported CSV")
+
+    five_minute_count = datasets["5m"].candle_count
+    if five_minute_count <= TEST_CANDLES + 200:
+        raise ValueError("Not enough 5m candles for the one-day pilot test block")
+    initial_train_size = five_minute_count - TEST_CANDLES
+
+    # Reference equity and risk settings are research parameters, not user funds.
+    # Zero costs are a frictionless diagnostic because provider execution costs
+    # have not been verified. Results must not be presented as tradable returns.
+    backtest_config = BacktestConfig(
+        initial_equity=10_000.0,
+        risk_fraction=0.01,
+        spread_price=0.0,
+        slippage_fraction=0.0,
+        commission_fraction_per_side=0.0,
+        daily_drawdown_limit=0.02,
+    )
+    registry_path = output_dir / "btc_usd_pilot.sqlite"
+    registry = ExperimentRegistry(registry_path)
+    result = run_archive_experiment_workflow(
+        {timeframe: [archive_dir / f"BTCUSD_{timeframe}.csv"] for timeframe in TIMEFRAMES},
+        symbol="BTC/USD",
+        category=MarketCategory.CRYPTO,
+        backtest_config=backtest_config,
+        variants={"baseline": None},
+        initial_train_size=initial_train_size,
+        test_size=TEST_CANDLES,
+        registry=registry,
+        dashboard_path=output_dir / "btc_usd_pilot_dashboard.html",
+        minimum_trades_for_sample_review=30,
+        minimum_folds_for_sample_review=3,
+    )
+    variant = result.report.variants[0]
+    fold_summaries = []
+    for fold in variant.report.folds:
+        fold_summaries.append({
+            "fold": fold.fold_number,
+            "training_start_utc": fold.training_start.isoformat(),
+            "training_end_utc": fold.training_end.isoformat(),
+            "testing_start_utc": fold.testing_start.isoformat(),
+            "testing_end_utc": fold.testing_end.isoformat(),
+            "test_candles": fold.result and TEST_CANDLES,
+            "setups": fold.setups_count,
+            "trades": len(fold.result.trades),
+            "net_pnl_usd_reference": fold.result.final_equity - fold.result.initial_equity,
+            "win_rate": fold.result.win_rate,
+            "expectancy_r": fold.result.expectancy,
+            "profit_factor": fold.result.profit_factor,
+            "max_drawdown": fold.result.max_drawdown,
+        })
+
+    summary = {
+        "status": "COMPLETED",
+        "provider": manifest["provider"],
+        "market": manifest["market"],
+        "source_start_utc": manifest["start_date_utc_inclusive"],
+        "source_end_utc_exclusive": manifest["end_date_utc_exclusive"],
+        "timeframes": {
+            timeframe: {
+                "candles": dataset.candle_count,
+                "first_utc": dataset.first_timestamp.isoformat(),
+                "last_utc": dataset.last_timestamp.isoformat(),
+                "gap_intervals": dataset.gap_count,
+                "missing_candles": dataset.missing_candle_count,
+                "source_sha256": dataset.source_sha256[0],
+            }
+            for timeframe, dataset in datasets.items()
+        },
+        "four_hour_bars_verified_against_hourly": verified_4h_bars,
+        "experiment": {
+            "symbol": result.report.symbol,
+            "variant": variant.name,
+            "sample_status": variant.sample_status,
+            "folds": fold_summaries,
+            "total_test_candles": variant.report.total_test_candles,
+            "total_trades": variant.report.total_trades,
+            "aggregate_win_rate": variant.report.aggregate_win_rate,
+            "total_net_pnl_usd_reference": variant.report.total_net_pnl,
+            "profit_factor": variant.profit_factor,
+        },
+        "backtest_assumptions": {
+            "reference_equity_usd": backtest_config.initial_equity,
+            "risk_fraction_per_trade": backtest_config.risk_fraction,
+            "daily_drawdown_limit": backtest_config.daily_drawdown_limit,
+            "spread_price": backtest_config.spread_price,
+            "slippage_fraction": backtest_config.slippage_fraction,
+            "commission_fraction_per_side": backtest_config.commission_fraction_per_side,
+            "cost_model": "FRICTIONLESS_DIAGNOSTIC_ONLY",
+        },
+        "limitations": [
+            "One final 24-hour out-of-sample test block is a pilot, not statistical validation.",
+            "Zero spread, slippage, and commission are not realistic execution assumptions.",
+            "The sample-status label is insufficient until the configured trade and fold thresholds are met.",
+            "This analysis does not place orders and is not a live trading system.",
+            "Historical results do not predict future performance.",
+        ],
+        "experiment_id": result.stored_experiment.experiment_id,
+        "experiment_payload_sha256": result.stored_experiment.payload_sha256,
+    }
+    summary_path = output_dir / "btc_usd_pilot_summary.json"
+    summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
+    print(json.dumps({
+        "validation": "passed",
+        "candles": {key: value.candle_count for key, value in datasets.items()},
+        "gap_intervals": {key: value.gap_count for key, value in datasets.items()},
+        "verified_4h_bars": verified_4h_bars,
+        "pilot_test_candles": variant.report.total_test_candles,
+        "trades": variant.report.total_trades,
+        "sample_status": variant.sample_status,
+        "summary": str(summary_path),
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    main()

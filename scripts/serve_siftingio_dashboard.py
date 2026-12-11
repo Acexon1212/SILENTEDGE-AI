@@ -71,7 +71,12 @@ class DashboardState:
         histories = analyzer.history_snapshot(symbol)
         signal = analysis.signal
         structures: dict[str, Any] = {}
-        for timeframe, structure in (("15m", analysis.structure_15m), ("5m", analysis.structure_5m)):
+        for timeframe, structure in (
+            ("4h", analysis.structure_4h),
+            ("1h", analysis.structure_1h),
+            ("15m", analysis.structure_15m),
+            ("5m", analysis.structure_5m),
+        ):
             structures[timeframe] = {
                 "events": [
                     {"kind": item.kind, "direction": item.direction, "price": item.price,
@@ -132,6 +137,10 @@ class DashboardState:
             "structures": structures,
             "candlesticks": list(analysis.latest_candlestick_patterns),
             "chart_patterns": list(analysis.latest_chart_patterns),
+            "chart_patterns_by_timeframe": {
+                timeframe: list(patterns)
+                for timeframe, patterns in analysis.chart_patterns_by_timeframe.items()
+            },
             "sessions": list(analysis.active_sessions),
             "liquidity": asdict(analysis.liquidity_intelligence),
         }

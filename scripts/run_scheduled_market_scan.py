@@ -52,7 +52,9 @@ def _scan_kraken() -> tuple[str, list[dict[str, Any]]]:
 def _scan_okx() -> tuple[str, list[dict[str, Any]]]:
     from silent_edge_ai.okx_live_analysis import OKXLiveAnalyzer
 
-    analyzer = OKXLiveAnalyzer(history_limit=200)
+    # The public endpoint may return one fewer closed bar after the current
+    # partial candle is filtered out; 300 leaves safe headroom above 200.
+    analyzer = OKXLiveAnalyzer(history_limit=300)
     analyzer.bootstrap()
     return "OKX", [
         _serialize_update("OKX", analyzer._analyze(symbol, True))

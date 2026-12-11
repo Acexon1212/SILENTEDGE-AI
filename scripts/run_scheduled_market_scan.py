@@ -64,15 +64,27 @@ def _scan_okx() -> tuple[str, list[dict[str, Any]]]:
     ]
 
 
-def _scan_siftingio() -> tuple[str, list[dict[str, Any]]]:
+def _scan_siftingio() -> tuple[str, list[dict[str, Any]], list[str]]:
     from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer
 
-    analyzer = SiftingIOLiveAnalyzer(history_limit=2000)
-    analyzer.bootstrap()
-    return "SiftingIO", [
-        _serialize_update("SiftingIO", analyzer._analyze(symbol, initial=True))
-        for symbol in analyzer.symbols
-    ]
+    results: list[dict[str, Any]] = []
+    failures: list[str] = []
+    # Isolate symbols: one provider-side 503 must not discard successful markets.
+    for symbol in SiftingIOLiveAnalyzer.SYMBOLS:
+        try:
+            analyzer = SiftingIOLiveAnalyzer(
+                history_limit=2000,
+                symbols=(symbol,),
+            )
+            analyzer.bootstrap()
+            results.append(
+                _serialize_update(
+                    "SiftingIO", analyzer._analyze(symbol, initial=True)
+                )
+            )
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
+            failures.append(f"{symbol}: {type(exc).__name__}: {exc}")
+    return "SiftingIO", results, failures
 
 
 def main() -> int:
@@ -109,11 +121,16 @@ def main() -> int:
         for future in as_completed(futures):
             name = futures[future]
             try:
-                provider, results = future.result()
+                provider_result = future.result()
+                provider, results = provider_result[:2]
+                provider_errors = provider_result[2] if len(provider_result) > 2 else []
                 report["providers"][provider] = {
-                    "status": "OK",
+                    "status": "PARTIAL" if provider_errors else "OK",
                     "market_count": len(results),
                 }
+                if provider_errors:
+                    report["providers"][provider]["errors"] = provider_errors
+                    errors.extend(f"{provider}: {message}" for message in provider_errors)
                 for item in results:
                     report["markets"][item["symbol"]] = item
             except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:  # provider failures must be visible

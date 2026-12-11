@@ -91,7 +91,7 @@ class SiftingIOLiveAnalyzer:
             symbol,
             minimum=200,
             page_limit=self.history_limit,
-            max_pages=5,
+            max_pages=1,
         )
         now = datetime.now(UTC)
         closed = self._closed_only(raw, now=now)

@@ -34,7 +34,9 @@ from silent_edge_ai.models import Candle
 from silent_edge_ai.sessions import session_context
 from silent_edge_ai.signals import (
     EvidenceGroup,
+    SignalAction,
     SignalConfig,
+    SignalStrength,
     TradeSignal,
     generate_signal,
 )
@@ -339,7 +341,7 @@ def analyze_market(
     )
     overlap = latest_session.london_new_york_overlap
     if (
-        latest_session.market_status != "OPEN"
+        (category != MarketCategory.CRYPTO and latest_session.market_status != "OPEN")
         or latest_session.asian_range_high is None
         or latest_session.asian_range_low is None
     ):
@@ -393,6 +395,27 @@ def analyze_market(
         structure_stop=structure_stop,
         config=signal_config,
     )
+    market_status = (
+        "OPEN_24_7" if category == MarketCategory.CRYPTO
+        else latest_session.market_status
+    )
+    market_status_reason = (
+        "Crypto markets trade continuously" if category == MarketCategory.CRYPTO
+        else latest_session.market_status_reason
+    )
+    if category != MarketCategory.CRYPTO and market_status == "CLOSED":
+        signal = replace(
+            signal,
+            action=SignalAction.WAIT,
+            strength=SignalStrength.NONE,
+            entry=None,
+            stop_loss=None,
+            take_profit_1=None,
+            take_profit_2=None,
+            risk_reward_1=None,
+            risk_reward_2=None,
+            reasons=signal.reasons + ("WAIT: market calendar reports the FX market is closed",),
+        )
     return MarketAnalysis(
         symbol=symbol,
         category=category,
@@ -404,8 +427,8 @@ def analyze_market(
         structure_5m=structure_5m,
         signal=signal,
         active_sessions=latest_session.active_sessions,
-        market_status=latest_session.market_status,
-        market_status_reason=latest_session.market_status_reason,
+        market_status=market_status,
+        market_status_reason=market_status_reason,
         latest_candlestick_patterns=tuple(pattern.name for pattern in recent_patterns),
         candlestick_patterns_by_timeframe=candlestick_patterns_by_timeframe,
         latest_chart_patterns=tuple(pattern.name for pattern in chart_patterns),
@@ -448,4 +471,17 @@ def rescore_market_analysis(
         structure_stop=structure_stop,
         config=signal_config,
     )
+    if analysis.category != MarketCategory.CRYPTO and analysis.market_status == "CLOSED":
+        signal = replace(
+            signal,
+            action=SignalAction.WAIT,
+            strength=SignalStrength.NONE,
+            entry=None,
+            stop_loss=None,
+            take_profit_1=None,
+            take_profit_2=None,
+            risk_reward_1=None,
+            risk_reward_2=None,
+            reasons=signal.reasons + ("WAIT: market calendar reports the FX market is closed",),
+        )
     return replace(analysis, signal=signal)

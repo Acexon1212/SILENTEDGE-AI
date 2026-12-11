@@ -12,7 +12,7 @@ import time
 import urllib.parse
 import urllib.request
 from collections import defaultdict
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 API = "https://api-pub.bitfinex.com/v2/candles"
@@ -38,7 +38,7 @@ def fetch_candles(timeframe: str, start_ms: int, end_ms: int) -> list[list[float
         with urllib.request.urlopen(request, timeout=45) as response:
             payload = json.loads(response.read())
         if not isinstance(payload, list):
-            raise ValueError(f"Unexpected Bitfinex response for {timeframe}: {payload!r}")
+            raise TypeError(f"Unexpected Bitfinex response for {timeframe}: {payload!r}")
         if not payload:
             break
         payload.sort(key=lambda row: int(row[0]))

@@ -61,6 +61,9 @@ def main() -> None:
     buy_score_histogram: Counter[str] = Counter()
     sell_score_histogram: Counter[str] = Counter()
     directional_score_histogram: Counter[str] = Counter()
+    smart_money_gates: Counter[str] = Counter()
+    liquidity_vote_components: Counter[str] = Counter()
+    liquidity_rr_buckets: Counter[str] = Counter()
     total = 0
     qualified = 0
     watch = 0
@@ -92,8 +95,41 @@ def main() -> None:
                 candles_by_timeframe=visible,
             )
             signal = analysis.signal
+            liquidity = analysis.liquidity_intelligence
             total += 1
             fold_count += 1
+            liquidity_rr_buckets[
+                "rr_unavailable" if liquidity.reward_risk_to_liquidity is None
+                else "rr_below_4" if liquidity.reward_risk_to_liquidity < 4.0
+                else "rr_at_least_4"
+            ] += 1
+            liquidity_rr_buckets[
+                "rr_qualified_true" if liquidity.reward_risk_qualified is True
+                else "rr_qualified_false" if liquidity.reward_risk_qualified is False
+                else "rr_qualification_unavailable"
+            ] += 1
+            liquidity_vote_components[
+                "directional_vote_available" if liquidity.directional_vote is not None
+                else "directional_vote_unavailable"
+            ] += 1
+            liquidity_vote_components[
+                "mtf_confluence_unavailable" if liquidity.mtf_confluence is None
+                else "mtf_confluence_below_75" if liquidity.mtf_confluence < 75
+                else "mtf_confluence_at_least_75"
+            ] += 1
+            liquidity_vote_components[
+                "displacement_unavailable" if liquidity.displacement_velocity_atr is None
+                else "displacement_below_1_5_atr" if liquidity.displacement_velocity_atr < 1.5
+                else "displacement_at_least_1_5_atr"
+            ] += 1
+            liquidity_vote_components[
+                "session_trap_present" if liquidity.session_trap_direction is not None
+                else "session_trap_absent"
+            ] += 1
+            liquidity_vote_components[
+                "liquidity_magnet_present" if liquidity.liquidity_magnet is not None
+                else "liquidity_magnet_absent"
+            ] += 1
             for group, vote in analysis.votes.items():
                 group_votes[group.value][
                     "unavailable" if vote is None else
@@ -116,6 +152,15 @@ def main() -> None:
             for group in policy.required_groups:
                 if analysis.votes.get(group) is None:
                     missing_required[group.value] += 1
+            if analysis.votes.get(EvidenceGroup.SMART_MONEY) is None:
+                if liquidity.reward_risk_qualified is not True:
+                    smart_money_gates["blocked_by_reward_risk_filter"] += 1
+                if liquidity.reward_risk_to_liquidity is None:
+                    smart_money_gates["no_directional_liquidity_target_or_atr"] += 1
+                elif liquidity.reward_risk_to_liquidity < 4.0:
+                    smart_money_gates["target_below_4R"] += 1
+                if liquidity.mtf_confluence is None or liquidity.mtf_confluence < 75:
+                    smart_money_gates["insufficient_mtf_confluence"] += 1
 
             terminal_reason = next(
                 (reason for reason in reversed(signal.reasons)
@@ -127,7 +172,7 @@ def main() -> None:
         build_causal_setups(
             histories, inspect_decision,
             decision_timeframe="5m",
-            decision_start_time=test_start,
+            decision_start_time=test_start + timedelta(minutes=5),
             max_history_candles=MAX_HISTORY,
         )
         folds.append({
@@ -157,6 +202,9 @@ def main() -> None:
         },
         "wait_reasons": dict(wait_reasons),
         "required_group_unavailable_decisions": dict(missing_required),
+        "smart_money_gate_breakdown": dict(smart_money_gates),
+        "liquidity_rr_breakdown": dict(liquidity_rr_buckets),
+        "liquidity_vote_component_breakdown": dict(liquidity_vote_components),
         "evidence_vote_counts": {
             group: dict(counts) for group, counts in group_votes.items()
         },

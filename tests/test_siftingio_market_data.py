@@ -88,3 +88,25 @@ def test_historical_request_uses_latest_first_order_and_returns_chronological(mo
     )
     assert captured["params"]["order"] == ["desc"]
     assert candles[0].timestamp < candles[1].timestamp
+
+
+
+def test_minute_aggregation_builds_only_complete_aligned_five_minute_bars():
+    start = 1_798_000_000
+    start -= start % 300
+    minutes = [candle(start + i * 60, 10 + i) for i in range(10)]
+    result = SiftingIOClient.aggregate_minutes(minutes, 300)
+    assert len(result) == 2
+    assert result[0].timestamp == datetime.fromtimestamp(start, UTC)
+    assert result[0].open == 10
+    assert result[0].close == 14.5
+    assert result[0].high == 15
+    assert result[0].low == 9
+    assert result[0].volume == 10
+
+
+def test_minute_aggregation_does_not_fill_missing_minute():
+    start = 1_798_000_000
+    start -= start % 300
+    minutes = [candle(start + i * 60) for i in (0, 1, 3, 4)]
+    assert SiftingIOClient.aggregate_minutes(minutes, 300) == []

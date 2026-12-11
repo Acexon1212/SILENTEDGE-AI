@@ -67,12 +67,15 @@ class MarketAnalysis:
     category: MarketCategory
     timeframes: Mapping[str, TimeframeEvidence]
     votes: Mapping[EvidenceGroup, int | None]
+    structure_4h: StructureAnalysis
+    structure_1h: StructureAnalysis
     structure_15m: StructureAnalysis
     structure_5m: StructureAnalysis
     signal: TradeSignal
     active_sessions: tuple[str, ...]
     latest_candlestick_patterns: tuple[str, ...]
     latest_chart_patterns: tuple[str, ...]
+    chart_patterns_by_timeframe: Mapping[str, tuple[str, ...]]
     liquidity_intelligence: LiquidityIntelligence
 
 
@@ -258,14 +261,17 @@ def analyze_market(
     else:
         volume_vote = 0
 
-    structure_15m = analyze_market_structure(
-        list(candles_by_timeframe["15m"]),
-        atr_period=profile.atr_period,
-    )
-    structure_5m = analyze_market_structure(
-        list(candles_by_timeframe["5m"]),
-        atr_period=profile.atr_period,
-    )
+    structures = {
+        timeframe: analyze_market_structure(
+            list(candles_by_timeframe[timeframe]),
+            atr_period=profile.atr_period,
+        )
+        for timeframe in REQUIRED_TIMEFRAMES
+    }
+    structure_4h = structures["4h"]
+    structure_1h = structures["1h"]
+    structure_15m = structures["15m"]
+    structure_5m = structures["5m"]
     setup_direction = _latest_directional_event(
         structure_15m, {"BOS", "CHOCH", "LIQUIDITY_SWEEP"}
     )
@@ -292,7 +298,11 @@ def analyze_market(
         if pattern.index == len(five_minute_candles) - 1
     ]
     pattern_directions = [pattern.direction for pattern in recent_patterns]
-    chart_patterns = detect_chart_patterns(five_minute_candles)
+    chart_patterns_by_timeframe = {
+        timeframe: detect_chart_patterns(list(candles_by_timeframe[timeframe]))
+        for timeframe in REQUIRED_TIMEFRAMES
+    }
+    chart_patterns = chart_patterns_by_timeframe["5m"]
     chart_directions = [pattern.direction for pattern in chart_patterns]
     candlestick_vote = (
         1 if pattern_directions and all(value == 1 for value in pattern_directions)
@@ -375,12 +385,18 @@ def analyze_market(
         category=category,
         timeframes=evidence,
         votes=votes,
+        structure_4h=structure_4h,
+        structure_1h=structure_1h,
         structure_15m=structure_15m,
         structure_5m=structure_5m,
         signal=signal,
         active_sessions=latest_session.active_sessions,
         latest_candlestick_patterns=tuple(pattern.name for pattern in recent_patterns),
         latest_chart_patterns=tuple(pattern.name for pattern in chart_patterns),
+        chart_patterns_by_timeframe={
+            timeframe: tuple(pattern.name for pattern in patterns)
+            for timeframe, patterns in chart_patterns_by_timeframe.items()
+        },
         liquidity_intelligence=liquidity_metrics,
     )
 

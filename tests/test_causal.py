@@ -67,3 +67,38 @@ def test_unknown_timeframe_is_rejected():
     start = datetime(2026, 1, 1, tzinfo=UTC)
     with pytest.raises(ValueError, match="Unsupported timeframe"):
         build_causal_setups({"5m": [candle(start, 100)], "2m": []}, lambda *_: None)
+
+
+def test_decision_start_skips_training_and_history_is_bounded():
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    data = [candle(start + timedelta(minutes=5 * i), 100 + i) for i in range(8)]
+    observed = []
+
+    def builder(decision, history):
+        observed.append((decision, history["5m"]))
+        return None
+
+    build_causal_setups(
+        {"5m": data},
+        builder,
+        decision_start_time=start + timedelta(minutes=25),
+        max_history_candles=3,
+    )
+
+    assert len(observed) == 4
+    assert observed[0][0] == start + timedelta(minutes=25)
+    assert len(observed[0][1]) == 3
+    assert observed[0][1][-1].timestamp == start + timedelta(minutes=20)
+    assert len(observed[-1][1]) == 3
+
+
+def test_invalid_causal_window_is_rejected():
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    data = [candle(start, 100)]
+    with pytest.raises(ValueError, match="positive"):
+        build_causal_setups({"5m": data}, lambda *_: None, max_history_candles=0)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        build_causal_setups(
+            {"5m": data}, lambda *_: None,
+            decision_start_time=datetime(2026, 1, 1),
+        )

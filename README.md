@@ -89,6 +89,40 @@ The foundation is paper-only. It does not submit real orders, connect to a broke
 
 These are code-level simulation limits, not guarantees of safety or profitability.
 
+## BTC/USD historical archive acquisition
+
+The first real historical dataset is **Kraken BTC/USD (Kraken pair code
+XBTUSD)**. Kraken publishes native 5-minute, 15-minute, 60-minute and
+240-minute OHLCVT CSVs. The official complete archive covers each market from
+its first Kraken trade through **2026-09-30**; the REST OHLC endpoint alone is
+limited to the latest 720 candles per interval.
+
+Download and extract only the four BTC/USD files:
+
+```bash
+python scripts/download_kraken_btcusd_archive.py
+```
+
+The script downloads Kraken's five-part full archive (approximately 2 GB per
+part), joins it, verifies the published full-ZIP SHA-256, and extracts:
+
+- `data/archives/kraken/BTCUSD_4h.csv`
+- `data/archives/kraken/BTCUSD_1h.csv`
+- `data/archives/kraken/BTCUSD_15m.csv`
+- `data/archives/kraken/BTCUSD_5m.csv`
+
+The large download requires substantial bandwidth and temporary disk space;
+it is not committed to Git. By default, the script removes the assembled ZIP
+and downloaded parts after extraction. Use `--keep-download` to retain them.
+Kraken rows are headerless Unix-timestamp OHLCVT records. Intervals with no
+trades are absent; the importer reports gaps and never manufactures candles.
+
+After extraction, run the existing archive workflow with the four paths,
+`symbol="BTC/USD"`, and explicit spread, slippage and commission assumptions.
+Do not interpret the resulting backtest as current through December 2026:
+this full archive ends on 2026-09-30. Kraken's quarterly incremental update
+for Q4 2026 is not yet published as of this repository's acquisition plan.
+
 ## Setup
 
 Requires Python 3.11 or newer.

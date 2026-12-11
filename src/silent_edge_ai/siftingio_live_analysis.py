@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import AsyncIterator, Callable
 
 from silent_edge_ai.instruments import get_instrument
 from silent_edge_ai.models import Candle

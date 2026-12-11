@@ -8,7 +8,7 @@ from __future__ import annotations
 import itertools
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC
+from datetime import UTC, timedelta
 
 from silent_edge_ai.candlestick_patterns import detect_candlestick_patterns
 from silent_edge_ai.chart_patterns import detect_chart_patterns
@@ -292,7 +292,7 @@ def analyze_market(
 
     five_minute_candles = list(candles_by_timeframe["5m"])
     session_rows = session_context(
-        [c.timestamp for c in five_minute_candles],
+        [c.timestamp + timedelta(minutes=5) for c in five_minute_candles],
         [c.high for c in five_minute_candles],
         [c.low for c in five_minute_candles],
     )

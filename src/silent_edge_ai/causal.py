@@ -5,6 +5,7 @@ decision point. Candle timestamps are treated as interval-open timestamps.
 """
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 from types import MappingProxyType
@@ -29,14 +30,15 @@ def build_causal_setups(
     setup_builder: Callable[[datetime, Mapping[str, tuple[Candle, ...]]], BacktestSetup | None],
     *,
     decision_timeframe: str = "5m",
+    decision_start_time: datetime | None = None,
+    max_history_candles: int | None = None,
 ) -> tuple[BacktestSetup, ...]:
     """Call a strategy only with data fully closed at each decision time.
 
     Candle timestamps represent interval opens. A candle is visible only
     when its open timestamp plus the timeframe duration is <= the decision
-    candle's close time. The callback must timestamp any setup at that
-    decision close. This prevents using the final OHLC of a still-forming
-    higher-timeframe candle.
+    candle's close time. Optional start and history limits allow efficient
+    out-of-sample evaluation without replaying every training decision.
     """
     if decision_timeframe not in TIMEFRAME_DURATIONS:
         raise ValueError(f"Unsupported decision timeframe: {decision_timeframe}")
@@ -44,7 +46,12 @@ def build_causal_setups(
         raise ValueError("Decision timeframe candles are required")
     if not callable(setup_builder):
         raise TypeError("setup_builder must be callable")
+    if max_history_candles is not None and max_history_candles < 1:
+        raise ValueError("max_history_candles must be positive")
+    if decision_start_time is not None and decision_start_time.tzinfo is None:
+        raise ValueError("decision_start_time must be timezone-aware")
 
+    close_times_by_timeframe: dict[str, tuple[datetime, ...]] = {}
     for timeframe, candles in candles_by_timeframe.items():
         if timeframe not in TIMEFRAME_DURATIONS:
             raise ValueError(f"Unsupported timeframe: {timeframe}")
@@ -53,18 +60,31 @@ def build_causal_setups(
             for index in range(len(candles) - 1)
         ):
             raise ValueError(f"{timeframe} candles must be strictly chronological")
+        duration = TIMEFRAME_DURATIONS[timeframe]
+        close_times_by_timeframe[timeframe] = tuple(
+            candle.timestamp + duration for candle in candles
+        )
 
-    decision_duration = TIMEFRAME_DURATIONS[decision_timeframe]
     setups: list[BacktestSetup] = []
-    for decision_candle in candles_by_timeframe[decision_timeframe]:
-        decision_time = decision_candle.timestamp + decision_duration
+    decision_candles = candles_by_timeframe[decision_timeframe]
+    for decision_candle in decision_candles:
+        decision_time = (
+            decision_candle.timestamp + TIMEFRAME_DURATIONS[decision_timeframe]
+        )
+        if decision_start_time is not None and decision_time < decision_start_time:
+            continue
+
         visible: dict[str, tuple[Candle, ...]] = {}
         for timeframe, candles in candles_by_timeframe.items():
-            duration = TIMEFRAME_DURATIONS[timeframe]
-            visible[timeframe] = tuple(
-                candle for candle in candles
-                if candle.timestamp + duration <= decision_time
+            end = bisect_right(
+                close_times_by_timeframe[timeframe], decision_time
             )
+            start = (
+                max(0, end - max_history_candles)
+                if max_history_candles is not None else 0
+            )
+            visible[timeframe] = tuple(candles[start:end])
+
         readonly_history = MappingProxyType(visible)
         setup = setup_builder(decision_time, readonly_history)
         if setup is None:

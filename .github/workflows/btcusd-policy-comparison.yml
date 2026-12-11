@@ -52,6 +52,8 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Install project and research dependencies
         run: python -m pip install -e ".[dev]"
+      - name: Run Python test suite
+        run: python -m pytest -q
       - name: Compare signal policies on identical out-of-sample folds
         env:
           TEST_DAYS: ${{ inputs.test_days || 30 }}

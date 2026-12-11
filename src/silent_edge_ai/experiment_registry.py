@@ -71,7 +71,7 @@ def _report_payload(report: StrategyExperimentReport) -> dict[str, Any]:
                 "profit_factor": result.profit_factor,
                 "max_drawdown": result.max_drawdown,
                 "daily_drawdown_halts": result.daily_drawdown_halts,
-                "trades": [asdict(trade) for trade in result.trades],
+                "trades": [\n                    {key: (value.isoformat() if isinstance(value, datetime) else value)\n                     for key, value in asdict(trade).items()}\n                    for trade in result.trades\n                ],
             })
         variants.append({
             "name": item.name,

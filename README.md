@@ -480,3 +480,38 @@ this workflow does not download market data, infer costs, tune strategies,
 select a winner, or submit orders. It is a synchronous, single-symbol
 research run; portfolio-level multi-instrument simulation and hosted or
 automatically refreshing dashboards remain out of scope.
+
+
+## Read-only SiftingIO live dashboard
+
+The first live terminal is available at `dashboard/live.html` and is served by
+`scripts/serve_siftingio_dashboard.py`. It uses the authenticated SiftingIO
+REST bootstrap and WebSocket feed for EUR/USD, GBP/USD, USD/JPY, XAU/USD and
+XAG/USD. The browser receives normalized dashboard state from the local server;
+the SiftingIO API key remains on the server and is never sent to the browser.
+
+Run it on a machine or cloud container that can maintain an outbound WebSocket
+connection:
+
+```bash
+python -m pip install -e .
+export SIFTINGIO_API_KEY="your-server-side-key"
+export SILENT_EDGE_DASHBOARD_HOST="0.0.0.0"
+export SILENT_EDGE_DASHBOARD_PORT="8765"
+python scripts/serve_siftingio_dashboard.py
+```
+
+Open `http://localhost:8765` on that machine, or use the server's protected
+network URL. Do not expose the dashboard publicly without HTTPS and access
+control: the API key is not exposed to browsers, but the market-analysis
+endpoint itself is not an authentication boundary. The default bind address is
+127.0.0.1. For remote hosting, use a persistent service and store
+`SIFTINGIO_API_KEY` as a server-side secret; do not commit it to this repository.
+
+The terminal displays closed 5m/15m/1h/4h candles, the latest quote midpoint,
+indicator context, the existing signal engine's scores and reasons, confirmed
+BOS/CHoCH/sweep/displacement events, FVGs, candlestick/chart-pattern detections,
+and feed health. The live quote is visually separate from the last closed
+candle. The SiftingIO FX/metals quote stream does not provide consolidated
+traded volume, so volume-dependent evidence remains unavailable rather than
+being fabricated. The dashboard is read-only and has no order-placement API.

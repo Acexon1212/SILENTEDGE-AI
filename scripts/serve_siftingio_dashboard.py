@@ -28,7 +28,7 @@ SYMBOLS = ("EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD", "XAG/USD")
 def authorization_matches(header: str | None, username: str, password: str) -> bool:
     """Constant-time comparison for the dashboard's HTTP Basic credentials."""
     expected = "Basic " + base64.b64encode(
-        f"{username}:{password}".encode("utf-8")
+        f"{username}:{password}".encode()
     ).decode("ascii")
     return hmac.compare_digest(header or "", expected)
 

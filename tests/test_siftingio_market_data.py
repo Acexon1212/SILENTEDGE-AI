@@ -54,7 +54,8 @@ def test_historical_request_uses_latest_first_order_and_returns_chronological(mo
     captured = {}
 
     class Response:
-        headers = {}
+        def __init__(self):
+            self.headers = {}
 
         def __enter__(self):
             return self

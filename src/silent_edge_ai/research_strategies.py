@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime
+from typing import Any
 
-from silent_edge_ai import pipeline as market_pipeline
 from silent_edge_ai.backtest import BacktestSetup
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.models import Candle
@@ -25,7 +25,7 @@ _BEARISH_PATTERNS = {
 
 
 def _make_setup(
-    analysis: market_pipeline.MarketAnalysis,
+    analysis: Any,
     candles: tuple[Candle, ...],
     decision_time: datetime,
     direction: int,
@@ -59,7 +59,7 @@ def _latest_event(events: tuple[StructureEvent, ...], kind: str) -> StructureEve
 
 
 def _trend_continuation(
-    analysis: market_pipeline.MarketAnalysis, candles: tuple[Candle, ...], decision_time: datetime
+    analysis: Any, candles: tuple[Candle, ...], decision_time: datetime
 ) -> BacktestSetup | None:
     four_hour = analysis.timeframes["4h"].direction
     one_hour = analysis.timeframes["1h"].direction
@@ -81,7 +81,7 @@ def _trend_continuation(
 
 
 def _sweep_reversal(
-    analysis: market_pipeline.MarketAnalysis, candles: tuple[Candle, ...], decision_time: datetime
+    analysis: Any, candles: tuple[Candle, ...], decision_time: datetime
 ) -> BacktestSetup | None:
     events = analysis.structure_5m.events
     sweep = _latest_event(events, "LIQUIDITY_SWEEP")
@@ -107,7 +107,7 @@ def _sweep_reversal(
 
 
 def _range_rejection(
-    analysis: market_pipeline.MarketAnalysis, candles: tuple[Candle, ...], decision_time: datetime
+    analysis: Any, candles: tuple[Candle, ...], decision_time: datetime
 ) -> BacktestSetup | None:
     one_hour = analysis.timeframes["1h"].direction
     fifteen = analysis.timeframes["15m"].direction
@@ -137,10 +137,12 @@ def build_focused_setup_builder(
     *,
     symbol: str,
     category: MarketCategory,
-    analysis_cache: dict[datetime, market_pipeline.MarketAnalysis],
+    analysis_cache: dict[datetime, Any],
     setup_cache: dict[tuple[str, datetime], BacktestSetup | None],
 ):
     """Return a causal callback; cache each analysis and strategy decision once."""
+    from silent_edge_ai.pipeline import analyze_market
+
     if strategy not in STRATEGIES:
         raise ValueError(f"Unknown focused strategy: {strategy}")
 
@@ -150,7 +152,7 @@ def build_focused_setup_builder(
             return setup_cache[key]
         analysis = analysis_cache.get(decision_time)
         if analysis is None:
-            analysis = market_pipeline.analyze_market(
+            analysis = analyze_market(
                 symbol=symbol,
                 category=category,
                 candles_by_timeframe=visible,

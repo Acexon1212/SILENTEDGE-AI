@@ -9,9 +9,9 @@ No orders are placed.
 from __future__ import annotations
 
 import asyncio
-from contextlib import aclosing
 from collections import deque
 from collections.abc import AsyncIterator, Callable
+from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 

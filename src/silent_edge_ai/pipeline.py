@@ -398,7 +398,7 @@ def analyze_market(
     )
     liquidity_metrics = analyze_liquidity_intelligence(
         candles=five_minute_candles,
-        structure=structure_5m,
+        structure=structure_15m,
         session=latest_session,
         relative_volume=(
             five_minute.relative_volume if volume_available else None

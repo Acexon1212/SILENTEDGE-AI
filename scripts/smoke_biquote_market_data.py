@@ -1,5 +1,6 @@
 """Live read-only BiQuote smoke test for FX and metals."""
 from __future__ import annotations
+
 import json
 import sys
 from silent_edge_ai.biquote_market_data import BiQuoteMarketDataError, BiQuotePublicClient

@@ -46,6 +46,13 @@ def test_pipeline_derives_votes_from_closed_candles_and_waits_without_structure(
     assert result.votes[EvidenceGroup.MARKET_STRUCTURE] is None
     assert result.signal.action is SignalAction.WAIT
     assert result.signal.entry is None
+    # Structure diagnostics and chart-pattern scans are available independently
+    # on every chart timeframe, not only the 15m/5m signal setup pair.
+    assert result.structure_4h is not None
+    assert result.structure_1h is not None
+    assert result.structure_15m is not None
+    assert result.structure_5m is not None
+    assert set(result.chart_patterns_by_timeframe) == {"4h", "1h", "15m", "5m"}
 
 
 def test_pipeline_rejects_missing_timeframe():

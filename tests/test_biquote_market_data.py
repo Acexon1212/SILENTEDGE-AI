@@ -1,6 +1,8 @@
 """Tests for BiQuote public quote and OHLC normalization."""
 from datetime import UTC, datetime
+
 import pytest
+
 from silent_edge_ai.biquote_market_data import BiQuoteMarketDataError, BiQuotePublicClient
 
 class StubClient(BiQuotePublicClient):

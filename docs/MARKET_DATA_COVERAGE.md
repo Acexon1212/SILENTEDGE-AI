@@ -36,3 +36,5 @@ US100, US500 and US30 are not mapped to ETF proxies or similarly named CFDs. A d
 ## Data integrity and safety
 
 Every provider/instrument pair keeps its own price history. USD and USDT crypto pairs remain distinct. Missing intervals are reported, not fabricated. Intrabar updates may update provisional chart candles; confirmed analysis must use closed candles only. No broker credentials or order-placement APIs are used.
+
+Validation note: adapter unit tests are maintained separately from provider uptime checks; a green unit suite does not imply live-feed availability.

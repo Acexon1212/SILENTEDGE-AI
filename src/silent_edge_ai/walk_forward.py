@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from silent_edge_ai.archive_manager import HistoricalDataset
 from silent_edge_ai.backtest import BacktestConfig, BacktestResult, run_backtest
@@ -25,10 +25,10 @@ class WalkForwardBacktestFold:
     """One strictly future test block and its independent simulation."""
 
     fold_number: int
-    training_start: object
-    training_end: object
-    testing_start: object
-    testing_end: object
+    training_start: datetime
+    training_end: datetime
+    testing_start: datetime
+    testing_end: datetime
     setups_count: int
     result: BacktestResult
 

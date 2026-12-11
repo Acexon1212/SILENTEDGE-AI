@@ -150,7 +150,7 @@ def build_focused_setup_builder(
             return setup_cache[key]
         analysis = analysis_cache.get(decision_time)
         if analysis is None:
-            analysis = market_pipeline.market_pipeline.analyze_market(
+            analysis = market_pipeline.analyze_market(
                 symbol=symbol,
                 category=category,
                 candles_by_timeframe=visible,

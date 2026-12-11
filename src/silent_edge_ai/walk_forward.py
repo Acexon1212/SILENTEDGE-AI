@@ -1,0 +1,142 @@
+"""Expanding-window walk-forward evaluation for offline archive datasets."""
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import timedelta
+
+from silent_edge_ai.archive_manager import HistoricalDataset
+from silent_edge_ai.backtest import BacktestConfig, BacktestResult, run_backtest
+from silent_edge_ai.instruments import MarketCategory
+from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES
+from silent_edge_ai.pipeline_adapter import build_pipeline_setups
+from silent_edge_ai.validation import chronological_walk_forward_splits
+
+_TIMEFRAME_DURATIONS = {
+    "4h": timedelta(hours=4),
+    "1h": timedelta(hours=1),
+    "15m": timedelta(minutes=15),
+    "5m": timedelta(minutes=5),
+}
+
+
+@dataclass(frozen=True)
+class WalkForwardBacktestFold:
+    """One strictly future test block and its independent simulation."""
+
+    fold_number: int
+    training_start: object
+    training_end: object
+    testing_start: object
+    testing_end: object
+    setups_count: int
+    result: BacktestResult
+
+
+@dataclass(frozen=True)
+class WalkForwardBacktestReport:
+    """Out-of-sample fold results; no in-sample trades are included."""
+
+    symbol: str
+    folds: tuple[WalkForwardBacktestFold, ...]
+    total_test_candles: int
+    total_trades: int
+    total_net_pnl: float
+    aggregate_win_rate: float
+    mean_fold_expectancy: float
+
+
+def run_archive_walk_forward(
+    datasets_by_timeframe: Mapping[str, HistoricalDataset],
+    *,
+    category: MarketCategory,
+    config: BacktestConfig,
+    initial_train_size: int,
+    test_size: int,
+) -> WalkForwardBacktestReport:
+    """Evaluate causal strategy signals on successive unseen 5-minute blocks.
+
+    Training is expanding. For each fold, indicator history includes all
+    available candles up to that fold's test end, while only signals whose
+    decision closes fall inside that fold's test interval are simulated.
+    Each fold starts with the configured initial equity; fold returns are
+    reported separately and are not compounded into a portfolio curve.
+    """
+    missing = set(REQUIRED_TIMEFRAMES) - set(datasets_by_timeframe)
+    extra = set(datasets_by_timeframe) - set(REQUIRED_TIMEFRAMES)
+    if missing:
+        raise ValueError("Missing archive timeframes: " + ", ".join(sorted(missing)))
+    if extra:
+        raise ValueError("Unexpected archive timeframes: " + ", ".join(sorted(extra)))
+
+    symbol = datasets_by_timeframe["5m"].symbol
+    for timeframe in REQUIRED_TIMEFRAMES:
+        dataset = datasets_by_timeframe[timeframe]
+        if dataset.timeframe != timeframe:
+            raise ValueError(f"Dataset key {timeframe} does not match its timeframe")
+        if dataset.symbol != symbol:
+            raise ValueError("All archive datasets must use the same symbol")
+        if not dataset.candles:
+            raise ValueError(f"Archive dataset {timeframe} is empty")
+
+    decision_candles = datasets_by_timeframe["5m"].candles
+    partitions = chronological_walk_forward_splits(
+        decision_candles,
+        initial_train_size=initial_train_size,
+        test_size=test_size,
+    )
+    folds: list[WalkForwardBacktestFold] = []
+    for partition in partitions:
+        test_start = partition.testing[0].timestamp
+        test_end = partition.testing[-1].timestamp + _TIMEFRAME_DURATIONS["5m"]
+        histories = {
+            timeframe: tuple(
+                candle
+                for candle in datasets_by_timeframe[timeframe].candles
+                if candle.timestamp + _TIMEFRAME_DURATIONS[timeframe] <= test_end
+            )
+            for timeframe in REQUIRED_TIMEFRAMES
+        }
+        if any(not histories[timeframe] for timeframe in REQUIRED_TIMEFRAMES):
+            continue
+
+        all_causal_setups = build_pipeline_setups(
+            symbol=symbol,
+            category=category,
+            candles_by_timeframe=histories,
+        )
+        test_setups = tuple(
+            setup for setup in all_causal_setups
+            if test_start < setup.signal_time <= test_end
+        )
+        simulation = run_backtest(
+            candles=partition.testing,
+            setups=test_setups,
+            config=config,
+        )
+        folds.append(WalkForwardBacktestFold(
+            fold_number=partition.fold_number,
+            training_start=partition.training[0].timestamp,
+            training_end=partition.training[-1].timestamp,
+            testing_start=test_start,
+            testing_end=partition.testing[-1].timestamp,
+            setups_count=len(test_setups),
+            result=simulation,
+        ))
+
+    trades = tuple(trade for fold in folds for trade in fold.result.trades)
+    total_wins = sum(trade.net_pnl > 0 for trade in trades)
+    total_test_candles = sum(len(partition.testing) for partition in partitions)
+    mean_expectancy = (
+        sum(fold.result.expectancy for fold in folds) / len(folds)
+        if folds else 0.0
+    )
+    return WalkForwardBacktestReport(
+        symbol=symbol,
+        folds=tuple(folds),
+        total_test_candles=total_test_candles,
+        total_trades=len(trades),
+        total_net_pnl=sum(trade.net_pnl for trade in trades),
+        aggregate_win_rate=total_wins / len(trades) if trades else 0.0,
+        mean_fold_expectancy=mean_expectancy,
+    )

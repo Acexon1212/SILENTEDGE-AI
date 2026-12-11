@@ -65,12 +65,12 @@ def _scan_okx() -> tuple[str, list[dict[str, Any]]]:
 
 
 def _scan_siftingio() -> tuple[str, list[dict[str, Any]], list[str]]:
-    from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer
+    from silent_edge_ai.siftingio_live_analysis import SYMBOLS, SiftingIOLiveAnalyzer
 
     results: list[dict[str, Any]] = []
     failures: list[str] = []
     # Isolate symbols: one provider-side 503 must not discard successful markets.
-    for symbol in SiftingIOLiveAnalyzer.SYMBOLS:
+    for symbol in SYMBOLS:
         try:
             analyzer = SiftingIOLiveAnalyzer(
                 history_limit=2000,

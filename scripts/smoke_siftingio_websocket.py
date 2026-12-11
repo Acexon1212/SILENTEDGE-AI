@@ -22,7 +22,10 @@ async def main() -> int:
     try:
         await asyncio.wait_for(collect(), timeout=35)
     except TimeoutError:
-        pass
+        print("SIFTINGIO_WS_TIMEOUT=35s")
+    except Exception as exc:
+        print(f"SIFTINGIO_WS_ERROR={type(exc).__name__}: {exc}")
+        return 1
 
     report = {
         symbol: {

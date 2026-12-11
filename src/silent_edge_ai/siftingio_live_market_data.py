@@ -33,6 +33,10 @@ SIFTINGIO_PRODUCTS = {
 class SiftingIOLiveError(RuntimeError):
     """Raised for invalid SiftingIO live-stream frames or protocol errors."""
 
+    def __init__(self, message: str, *, code: str | None = None):
+        super().__init__(message)
+        self.code = code
+
 
 def siftingio_subscriptions() -> tuple[dict[str, Any], ...]:
     """Return one subscription per product, within the five-symbol free limit."""
@@ -60,7 +64,8 @@ def parse_siftingio_tick(message: str | bytes) -> TradeTick | None:
     if frame == "error":
         raise SiftingIOLiveError(
             f"SiftingIO error {payload.get('code', 'unknown')}: "
-            f"{payload.get('message', 'no message')}"
+            f"{payload.get('message', 'no message')}",
+            code=str(payload.get("code", "unknown")),
         )
     if frame != "tick":
         return None
@@ -188,7 +193,16 @@ class SiftingIOLiveClient:
                     yield tick
             except asyncio.CancelledError:
                 raise
-            except (OSError, TimeoutError, ConnectionError, WebSocketException, SiftingIOLiveError) as exc:
+            except SiftingIOLiveError as exc:
+                if exc.code != "internal":
+                    self._status(f"Fatal SiftingIO stream error: {exc}")
+                    raise
+                self._status(
+                    f"Transient SiftingIO error: {exc}; reconnecting in {delay:.1f}s"
+                )
+                await self._sleep(delay)
+                delay = min(delay * 2, self.maximum_reconnect_delay)
+            except (OSError, TimeoutError, ConnectionError, WebSocketException) as exc:
                 self._status(
                     f"Feed error {type(exc).__name__}: {exc}; reconnecting in {delay:.1f}s"
                 )

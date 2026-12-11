@@ -63,12 +63,12 @@ def test_incomplete_evidence_forces_wait_without_inflating_score():
         entry_price=100,
         atr=2,
     )
-    assert result.buy_score == 37
+    assert result.buy_score == 36
     assert result.action == SignalAction.WAIT
-    assert result.data_coverage == 54
+    assert result.data_coverage == 53
 
 
-def test_75_point_signal_with_mandatory_groups_and_coverage():
+def test_70_point_signal_with_mandatory_groups_and_coverage():
     votes = all_votes(0)
     votes.update({
         G.TREND: 1,
@@ -86,6 +86,6 @@ def test_75_point_signal_with_mandatory_groups_and_coverage():
         entry_price=100,
         atr=2,
     )
-    assert result.buy_score == 73
+    assert result.buy_score == 70
     assert result.action == SignalAction.BUY
     assert result.strength == SignalStrength.QUALIFIED

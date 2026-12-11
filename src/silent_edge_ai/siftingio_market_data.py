@@ -225,6 +225,13 @@ class SiftingIOClient:
         # fewer than 200 native 5m bars even when deeper minute history exists.
         minute = self.historical_candles(symbol, "1m", start=start, end=end, limit=page_limit, max_pages=max_pages)
         five = self.aggregate_minutes(minute, 300)
+        if len(five) < minimum:
+            # Some commodity feeds have thinner 1m coverage than native 5m bars.
+            native_five = self.historical_candles(
+                symbol, "5m", start=start, end=end, limit=page_limit, max_pages=max_pages
+            )
+            if len(native_five) > len(five):
+                five = native_five
         fifteen = self.historical_candles(symbol, "15m", start=start, end=end, limit=page_limit, max_pages=max_pages)
         hourly = self.historical_candles(symbol, "1h", start=start, end=end, limit=page_limit, max_pages=max_pages)
         four = self.derive_four_hour(hourly)

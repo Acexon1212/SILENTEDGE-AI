@@ -29,6 +29,7 @@ class BacktestConfig:
     slippage_fraction: float
     commission_fraction_per_side: float
     daily_drawdown_limit: float = 0.02
+    spot_only_cash: bool = False
 
     def __post_init__(self) -> None:
         values = (
@@ -120,6 +121,8 @@ def run_backtest(
         if entry_index is None or entry_index <= last_exit_index:
             continue
         entry_candle = candles[entry_index]
+        if config.spot_only_cash and setup.direction != 1:
+            continue
         day = entry_candle.timestamp.astimezone(UTC).date()
         if day in blocked_dates:
             continue
@@ -153,6 +156,10 @@ def run_backtest(
             continue
         risk_budget = equity * config.risk_fraction
         quantity = risk_budget / risk_per_unit
+        if config.spot_only_cash:
+            # Spot-only simulation: never borrow cash or increase risk to meet
+            # an exchange minimum. Cap quantity at the available cash balance.
+            quantity = min(quantity, max(equity, 0.0) / entry)
         if quantity <= 0 or not isfinite(quantity):
             continue
 

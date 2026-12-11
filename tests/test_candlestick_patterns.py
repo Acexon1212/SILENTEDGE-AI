@@ -31,3 +31,8 @@ def test_detects_bearish_engulfing():
 
 def test_pattern_detection_rejects_invalid_lookback():
     assert detect_candlestick_patterns([], lookback=1) == ()
+
+
+def test_detects_doji():
+    found = detect_candlestick_patterns([candle(0, 10.0, 11.0, 9.0, 10.05)])
+    assert any(item.name == "DOJI" and item.direction == 0 for item in found)

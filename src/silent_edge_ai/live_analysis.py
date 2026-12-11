@@ -13,6 +13,8 @@ def closed_candles_by_timeframe(
     client: BiQuotePublicClient, symbol: str, *, limit: int = 220
 ) -> dict[str, list[Candle]]:
     """Load only provider-confirmed closed candles; never infer/fill missing bars."""
+    instrument = get_instrument(symbol)
+    symbol = instrument.symbol
     if not 200 <= limit <= 1000:
         raise ValueError("limit must be between 200 and 1000 for full EMA200 context")
     result: dict[str, list[Candle]] = {}

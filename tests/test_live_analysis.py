@@ -16,7 +16,7 @@ def test_live_loader_uses_only_closed_candles_for_all_four_timeframes():
     result=closed_candles_by_timeframe(StubProvider(),"EUR/USD")
     assert set(result)=={"4h","1h","15m","5m"}
     assert all(len(rows)==219 for rows in result.values())
-    assert all(rows[-1].timestamp < datetime(2025,1,1,tzinfo=UTC)+timedelta(minutes=219*5) for rows in result.values())
+    assert all(rows[-1].timestamp < datetime(2025,1,1,tzinfo=UTC)+timedelta(minutes=219*step) for rows,step in zip(result.values(),(240,60,15,5)))
 
 def test_live_loader_rejects_insufficient_history():
     with pytest.raises(ValueError,match="at least 200 closed"):

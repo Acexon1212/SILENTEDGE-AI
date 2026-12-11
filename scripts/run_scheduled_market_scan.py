@@ -1,5 +1,7 @@
 """Run one read-only, closed-candle scan across all configured markets.
 
+SiftingIO bootstrap now derives 5m bars from complete 1m history and loads up to 2,000 bars.
+
 This is designed for a short GitHub Actions scheduled run. It bootstraps each
 provider's existing live analyzer, emits the initial analysis for every
 available symbol, and writes a JSON report. It never places orders.

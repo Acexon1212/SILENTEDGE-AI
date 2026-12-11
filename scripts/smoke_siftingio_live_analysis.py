@@ -13,7 +13,7 @@ async def main() -> int:
             "SIFTINGIO_LIVE_ANALYSIS_STATUS=" + message, flush=True
         )
     )
-    report = {"provider": "SiftingIO", "read_only": True, "markets": {}}
+    report = {"provider": "SiftingIO", "read_only": True, "markets": {}, "bootstrap_errors": {}}
     count = 0
     stream = analyzer.stream_analyses()
     try:
@@ -35,11 +35,12 @@ async def main() -> int:
                 "volume_evidence": "UNAVAILABLE for live FX/metals quote stream",
             }
             count += 1
-            if count == len(analyzer.symbols):
+            if count == len(analyzer._history):
                 break
     finally:
         await stream.aclose()
 
+    report["bootstrap_errors"] = analyzer.bootstrap_errors
     print(json.dumps(report, indent=2, sort_keys=True))
     if count != len(analyzer.symbols):
         print(f"SIFTINGIO_LIVE_ANALYSIS_COUNT={count}")

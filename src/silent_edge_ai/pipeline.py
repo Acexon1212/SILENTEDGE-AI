@@ -220,11 +220,51 @@ def _fvg_vote(
     return reactions[0] if reactions else None
 
 
-def _latest_directional_event(
-    structure: StructureAnalysis, kinds: set[str]
-) -> str | None:
-    events = [event for event in structure.events if event.kind in kinds]
-    return events[-1].direction if events else None
+def _sequential_setup_vote(
+    setup: StructureAnalysis,
+    confirmation: StructureAnalysis,
+    *,
+    setup_candles: Sequence[Candle],
+    confirmation_candles: Sequence[Candle],
+    max_setup_age_bars: int = 4,
+    max_displacement_age_bars: int = 3,
+) -> tuple[int | None, str]:
+    """Require a fresh sweep -> displacement -> structure-break sequence.
+
+    Events are timestamped on their confirmation candles. The 15m sweep must
+    be recent; a 5m displacement must occur after it; and a 5m BOS/CHoCH must
+    follow that displacement. Stale or out-of-order events cannot be paired.
+    """
+    sweeps = [
+        event for event in setup.events
+        if event.kind == "LIQUIDITY_SWEEP"
+        and event.candle_index >= len(setup_candles) - max_setup_age_bars
+    ]
+    if not sweeps:
+        return None, "WAIT: no fresh 15m liquidity sweep"
+    sweep = sweeps[-1]
+    displacement_events = [
+        event for event in confirmation.events
+        if event.kind == "DISPLACEMENT"
+        and event.time > sweep.time
+        and event.candle_index >= len(confirmation_candles) - max_displacement_age_bars
+    ]
+    if not displacement_events:
+        return None, "WAIT: no fresh 5m displacement after the 15m sweep"
+    displacement = displacement_events[-1]
+    structure_events = [
+        event for event in confirmation.events
+        if event.kind in {"BOS", "CHOCH"}
+        and event.time > displacement.time
+        and event.candle_index >= len(confirmation_candles) - max_displacement_age_bars
+    ]
+    if not structure_events:
+        return None, "WAIT: no 5m BOS/CHoCH after displacement"
+    confirmation_event = structure_events[-1]
+    directions = (sweep.direction, displacement.direction, confirmation_event.direction)
+    if len(set(directions)) != 1:
+        return 0, "WAIT: sweep, displacement and structure directions conflict"
+    return (1 if directions[0] == "BULLISH" else -1), "SEQUENCE_CONFIRMED"
 
 
 def analyze_market(
@@ -310,18 +350,12 @@ def analyze_market(
     structure_1h = structures["1h"]
     structure_15m = structures["15m"]
     structure_5m = structures["5m"]
-    setup_direction = _latest_directional_event(
-        structure_15m, {"BOS", "CHOCH", "LIQUIDITY_SWEEP"}
+    structure_vote, setup_sequence_status = _sequential_setup_vote(
+        structure_15m,
+        structure_5m,
+        setup_candles=candles_by_timeframe["15m"],
+        confirmation_candles=candles_by_timeframe["5m"],
     )
-    confirmation_direction = _latest_directional_event(
-        structure_5m, {"DISPLACEMENT"}
-    )
-    if setup_direction is None or confirmation_direction is None:
-        structure_vote = None
-    else:
-        setup_sign = 1 if setup_direction == "BULLISH" else -1
-        confirmation_sign = 1 if confirmation_direction == "BULLISH" else -1
-        structure_vote = setup_sign if setup_sign == confirmation_sign else 0
 
     five_minute_candles = list(candles_by_timeframe["5m"])
     session_rows = session_context(
@@ -439,6 +473,19 @@ def analyze_market(
         structure_stop=structure_stop,
         config=signal_config,
     )
+    if setup_sequence_status != "SEQUENCE_CONFIRMED":
+        signal = replace(
+            signal,
+            action=SignalAction.WAIT,
+            strength=SignalStrength.NONE,
+            entry=None,
+            stop_loss=None,
+            take_profit_1=None,
+            take_profit_2=None,
+            risk_reward_1=None,
+            risk_reward_2=None,
+            reasons=signal.reasons + (setup_sequence_status,),
+        )
     market_status = (
         "OPEN_24_7" if category == MarketCategory.CRYPTO
         else latest_session.market_status if category == MarketCategory.FOREX

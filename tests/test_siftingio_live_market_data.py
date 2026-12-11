@@ -1,8 +1,9 @@
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from silent_edge_ai.live_market import TradeTick
 from silent_edge_ai.siftingio_live_market_data import (
     SiftingIOLiveClient,
     SiftingIOLiveError,
@@ -63,10 +64,7 @@ def test_api_key_is_required(monkeypatch):
 
 
 def test_stream_candles_emits_closed_hourly_and_complete_four_hour_bars():
-    from datetime import timedelta
-
     from silent_edge_ai.siftingio_live_market_data import SiftingIOLiveClient
-    from silent_edge_ai.live_market import TradeTick
 
     start = datetime(2026, 1, 1, 0, tzinfo=UTC)
 

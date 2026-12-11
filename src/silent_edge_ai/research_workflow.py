@@ -11,8 +11,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from silent_edge_ai.archive_manager import HistoricalDataset, combine_archive_reports
 from silent_edge_ai.archive import import_ohlcvt_csv
+from silent_edge_ai.archive_manager import HistoricalDataset, combine_archive_reports
 from silent_edge_ai.backtest import BacktestConfig
 from silent_edge_ai.dashboard_html import export_experiment_dashboard
 from silent_edge_ai.experiment_registry import ExperimentRegistry, StoredExperiment
@@ -67,11 +67,17 @@ def run_archive_experiment_workflow(
     if not normalized_symbol:
         raise ValueError("symbol must be non-empty")
 
-    datasets: dict[str, HistoricalDataset] = {}
-    for timeframe in REQUIRED_TIMEFRAMES:
-        paths = tuple(archive_files_by_timeframe[timeframe])
+    paths_by_timeframe = {
+        timeframe: tuple(archive_files_by_timeframe[timeframe])
+        for timeframe in REQUIRED_TIMEFRAMES
+    }
+    for timeframe, paths in paths_by_timeframe.items():
         if not paths:
             raise ValueError(f"at least one CSV archive is required for {timeframe}")
+
+    datasets: dict[str, HistoricalDataset] = {}
+    for timeframe in REQUIRED_TIMEFRAMES:
+        paths = paths_by_timeframe[timeframe]
         reports = tuple(
             import_ohlcvt_csv(path, symbol=normalized_symbol, timeframe=timeframe)
             for path in paths

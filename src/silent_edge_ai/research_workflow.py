@@ -23,7 +23,6 @@ from silent_edge_ai.strategy_experiments import (
     run_strategy_experiments,
 )
 
-
 REQUIRED_TIMEFRAMES = ("4h", "1h", "15m", "5m")
 
 

@@ -112,7 +112,7 @@ def import_ohlcvt_csv(
                 volume=float(row[5]),
             )
         except (TypeError, ValueError, OverflowError) as exc:
-            raise ValueError(f"line {line_number}: invalid OHLCV row: {exc}") from exc
+            raise ValueError(f"line {line_number}: invalid OHLCVT row: {exc}") from exc
 
         if candles:
             previous = candles[-1]

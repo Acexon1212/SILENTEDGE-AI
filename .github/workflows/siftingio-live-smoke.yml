@@ -1,0 +1,36 @@
+name: SiftingIO authenticated FX and metals smoke test
+
+on:
+  push:
+    branches: [foundation]
+    paths:
+      - "src/silent_edge_ai/siftingio_market_data.py"
+      - "scripts/smoke_siftingio_analysis.py"
+      - "tests/test_siftingio_market_data.py"
+      - ".github/workflows/siftingio-live-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  siftingio-analysis:
+    if: ${{ secrets.SIFTINGIO_API_KEY != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install project and test tools
+        run: python -m pip install -e ".[dev]"
+      - name: Run adapter tests and lint
+        run: |
+          python -m pytest tests/test_siftingio_market_data.py -q
+          python -m ruff check src/silent_edge_ai/siftingio_market_data.py scripts/smoke_siftingio_analysis.py tests/test_siftingio_market_data.py
+      - name: Verify authenticated historical data and run analysis
+        env:
+          SIFTINGIO_API_KEY: ${{ secrets.SIFTINGIO_API_KEY }}
+        run: python scripts/smoke_siftingio_analysis.py

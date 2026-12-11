@@ -66,8 +66,9 @@ def _trend_continuation(
     five = analysis.timeframes["5m"]
     if four_hour not in (-1, 1) or one_hour != four_hour:
         return None
-    bos = _latest_event(analysis.structure_15m.events, "BOS")
-    if bos is None or bos.direction != ("BULLISH" if four_hour == 1 else "BEARISH"):
+    breaks = [event for event in analysis.structure_15m.events if event.kind in {"BOS", "CHOCH"}]
+    bos = breaks[-1] if breaks else None
+    if bos is None or bos.kind != "BOS" or bos.direction != ("BULLISH" if four_hour == 1 else "BEARISH"):
         return None
     if five.ema_20 is None or five.ema_50 is None:
         return None
@@ -110,7 +111,7 @@ def _range_rejection(
 ) -> BacktestSetup | None:
     one_hour = analysis.timeframes["1h"].direction
     fifteen = analysis.timeframes["15m"].direction
-    if one_hour not in (0, None) and fifteen not in (0, None):
+    if one_hour != 0 and fifteen != 0:
         return None
     patterns = set(analysis.latest_candlestick_patterns)
     bullish = bool(patterns & _BULLISH_PATTERNS)

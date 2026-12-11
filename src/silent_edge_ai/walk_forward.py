@@ -31,9 +31,9 @@ class WalkForwardBacktestFold:
     testing_start: datetime
     testing_end: datetime
     setups_count: int
-    buy_setups_count: int
-    sell_setups_count: int
     result: BacktestResult
+    buy_setups_count: int = 0
+    sell_setups_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -143,8 +143,8 @@ def run_archive_walk_forward(
             testing_start=test_start,
             testing_end=partition.testing[-1].timestamp,
             setups_count=len(test_setups),
-            buy_setups_count=sum(setup.direction == 1 for setup in test_setups),
-            sell_setups_count=sum(setup.direction == -1 for setup in test_setups),
+            buy_setups_count=sum(getattr(setup, "direction", 0) == 1 for setup in test_setups),
+            sell_setups_count=sum(getattr(setup, "direction", 0) == -1 for setup in test_setups),
             result=simulation,
         ))
 

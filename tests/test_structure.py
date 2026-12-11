@@ -97,3 +97,27 @@ def test_empty_candle_input_is_safe():
     assert result.swings == ()
     assert result.events == ()
     assert result.fair_value_gaps == ()
+
+
+
+def test_bearish_choch_after_bullish_structure_is_detected():
+    candles = make_candles([
+        (2, 3, 1, 2, 10),
+        (3, 4, 2, 3, 10),
+        (4, 8, 3, 7, 10),
+        (3, 5, 2, 4, 10),
+        (2, 4, 1, 3, 10),
+        (8, 10, 7, 9, 10),  # bullish BOS
+        (8, 9, 6, 8, 10),
+        (7, 8, 5, 6, 10),
+        (6, 7, 4, 5, 10),  # swing low
+        (6, 7, 5, 6, 10),
+        (7, 8, 6, 7, 10),  # confirms swing low
+        (4, 5, 2, 3, 10),  # close below confirmed low: bearish CHoCH
+    ])
+    result = analyze_market_structure(candles, pivot_left=2, pivot_right=2)
+    assert any(
+        event.kind == "CHOCH" and event.direction == "BEARISH"
+        and event.candle_index == 11
+        for event in result.events
+    )

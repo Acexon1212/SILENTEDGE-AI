@@ -12,6 +12,8 @@ from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from websockets.exceptions import WebSocketException
+
 from silent_edge_ai.live_market import CandleUpdate, LiveCandleAggregator, TradeTick
 
 OKX_PUBLIC_WS_URL = "wss://ws.okx.com:8443/ws/v5/public"
@@ -153,7 +155,7 @@ class OKXPublicTradesClient:
                             yield tick
             except asyncio.CancelledError:
                 raise
-            except Exception:
+            except (OSError, TimeoutError, ConnectionError, WebSocketException, OKXMarketDataError):
                 await self._sleep(delay)
                 delay = min(delay * 2, self.maximum_reconnect_delay)
 

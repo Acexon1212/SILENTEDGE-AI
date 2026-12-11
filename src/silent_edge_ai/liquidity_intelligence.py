@@ -61,7 +61,7 @@ def analyze_liquidity_intelligence(
     latest_sweep = next(
         (event for event in reversed(structure.events)
          if event.kind == "LIQUIDITY_SWEEP"
-         and event.candle_index == len(candles) - 1),
+         and 0 <= len(candles) - 1 - event.candle_index <= 3),
         None,
     )
     panic = None
@@ -156,32 +156,48 @@ def analyze_liquidity_intelligence(
         rr = reward / stop_distance if stop_distance > 0 else None
     rr_qualified = rr >= 4.0 if rr is not None else None
 
-    directional_votes = []
-    if latest_sweep is not None:
-        directional_votes.append(1 if latest_sweep.direction == "BULLISH" else -1)
-    if session_trap is not None:
-        directional_votes.append(session_trap)
-    if displacement is not None and displacement >= 1.5:
-        directional_votes.append(1 if latest.close > latest.open else -1)
-    if mtf is not None and mtf >= 75:
-        directional_votes.append(
-            1 if directions.count(1) > directions.count(-1) else -1
-        )
-    vote_sum = sum(directional_votes)
-    raw_vote = (
-        1 if vote_sum > 0 and len(directional_votes) >= 2
-        else -1 if vote_sum < 0 and len(directional_votes) >= 2
-        else 0 if directional_votes and vote_sum == 0
-        else None
+    sweep_direction = (
+        1 if latest_sweep.direction == "BULLISH"
+        else -1 if latest_sweep is not None else None
     )
+    displacement_direction = (
+        1 if latest.close > latest.open
+        else -1 if latest.close < latest.open else None
+    )
+    mtf_direction = (
+        1 if directions.count(1) > directions.count(-1)
+        else -1 if directions.count(-1) > directions.count(1)
+        else None
+    ) if mtf is not None and mtf >= 75 else None
+
+    # Strict sequence: a recent sweep must precede the latest displacement,
+    # and both must agree with >=75% multi-timeframe context. A session trap
+    # can veto a conflict but cannot replace the required sweep.
+    sequence_valid = (
+        latest_sweep is not None
+        and latest_sweep.candle_index < len(candles) - 1
+        and displacement is not None
+        and displacement >= 1.5
+        and sweep_direction is not None
+        and sweep_direction == displacement_direction == mtf_direction
+    )
+    raw_vote = sweep_direction if sequence_valid else None
+    if sequence_valid and session_trap is not None and session_trap != raw_vote:
+        raw_vote = 0
     # The asymmetric setup filter requires at least 4R to a directional
     # liquidity target; unavailable targets remain unavailable, not a pass.
     vote = raw_vote if rr_qualified is True else None
     diagnostics: list[str] = []
     if latest_sweep is None:
         diagnostics.append("NO_RECENT_LIQUIDITY_SWEEP")
+    elif latest_sweep.candle_index >= len(candles) - 1:
+        diagnostics.append("SWEEP_MUST_PRECEDE_DISPLACEMENT")
     if displacement is None or displacement < 1.5:
         diagnostics.append("DISPLACEMENT_NOT_CONFIRMED")
+    if displacement_direction is None or (
+        sweep_direction is not None and displacement_direction != sweep_direction
+    ):
+        diagnostics.append("SWEEP_DISPLACEMENT_DIRECTION_CONFLICT")
     if mtf is None:
         diagnostics.append("MULTI_TIMEFRAME_CONTEXT_INCOMPLETE")
     elif mtf < 75:

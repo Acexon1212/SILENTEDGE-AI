@@ -7,9 +7,9 @@ import pytest
 from silent_edge_ai.live_market import LiveCandleAggregator, TradeTick
 
 
-def tick(minute, price, quantity=1.0, trade_id=None):
+def tick(minute, price, quantity=1.0, trade_id=None, symbol="BTC/USDT"):
     return TradeTick(
-        symbol="BTC/USDT",
+        symbol=symbol,
         timestamp=datetime(2026, 12, 11, 10, minute, tzinfo=UTC),
         price=price,
         quantity=quantity,
@@ -71,6 +71,18 @@ def test_multiple_timeframes_are_aggregated():
     engine = LiveCandleAggregator((5, 15, 60, 240))
     updates = engine.ingest(tick(1, 100))
     assert {item.interval_minutes for item in updates} == {5, 15, 60, 240}
+
+
+def test_multiple_symbols_keep_independent_candle_state():
+    engine = LiveCandleAggregator((5, 15))
+    engine.ingest(tick(1, 100, 2, "btc-1", "BTC/USDT"))
+    engine.ingest(tick(2, 3000, 4, "eth-1", "ETH/USDT"))
+
+    btc = engine.current_candle("BTC/USDT", 5)
+    eth = engine.current_candle("ETH/USDT", 5)
+    assert (btc.open, btc.close, btc.volume) == (100, 100, 2)
+    assert (eth.open, eth.close, eth.volume) == (3000, 3000, 4)
+    assert engine.current_candle("SOL/USDT", 5) is None
 
 
 def test_invalid_ticks_and_intervals_are_rejected():

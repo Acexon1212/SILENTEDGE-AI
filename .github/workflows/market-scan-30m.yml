@@ -1,0 +1,40 @@
+name: SILENT EDGE AI 30-minute market scan
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: silent-edge-30m-market-scan
+  cancel-in-progress: true
+
+jobs:
+  market-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install project
+        run: python -m pip install -e .
+      - name: Run read-only scan for all configured markets
+        env:
+          # Deliberately uses a NEW secret name so an exposed old key is never reused.
+          SIFTINGIO_API_KEY: ${{ secrets.SIFTINGIO_API_KEY_ROTATED }}
+        run: python scripts/run_scheduled_market_scan.py
+      - name: Save latest scan report
+        if: always() && hashFiles('market-scan.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: silent-edge-market-scan-${{ github.run_number }}
+          path: market-scan.json
+          retention-days: 1

@@ -66,7 +66,6 @@ INDICATOR_PROFILES: dict[MarketCategory, IndicatorConfig] = {
     MarketCategory.CRYPTO: IndicatorConfig(),
     MarketCategory.FOREX: IndicatorConfig(),
     MarketCategory.METALS: IndicatorConfig(),
-    MarketCategory.INDICES: IndicatorConfig(),
 }
 
 

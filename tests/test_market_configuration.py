@@ -19,11 +19,10 @@ from silent_edge_ai.instruments import (
 
 
 def test_initial_research_instrument_registry():
-    assert len(INSTRUMENTS) == 14
+    assert len(INSTRUMENTS) == 11
     assert len(instruments_for(MarketCategory.CRYPTO)) == 6
     assert len(instruments_for(MarketCategory.FOREX)) == 3
     assert len(instruments_for(MarketCategory.METALS)) == 2
-    assert len(instruments_for(MarketCategory.INDICES)) == 3
 
 
 def test_crypto_has_continuous_session_model():
@@ -37,8 +36,10 @@ def test_usd_and_usdt_pairs_are_distinct_instruments():
     assert get_instrument("SOL/USDT").symbol == "SOL/USDT"
 
 
-def test_indices_require_exchange_defined_hours():
-    assert get_instrument("US100").session_model == SessionModel.EXCHANGE_DEFINED
+def test_index_instruments_are_not_registered():
+    for symbol in ("US100", "US500", "US30"):
+        with pytest.raises(ValueError, match="Unknown research instrument"):
+            get_instrument(symbol)
 
 
 def test_execution_values_are_not_fabricated():
@@ -56,7 +57,7 @@ def test_unknown_symbol_is_rejected():
 
 def test_each_category_has_its_own_profile():
     assert set(INDICATOR_PROFILES) == set(MarketCategory)
-    assert len({id(profile) for profile in INDICATOR_PROFILES.values()}) == 4
+    assert len({id(profile) for profile in INDICATOR_PROFILES.values()}) == 3
 
 
 def test_indicator_defaults_match_requested_research_set():

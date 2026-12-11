@@ -5,8 +5,10 @@ on:
     branches: [foundation]
     paths:
       - "src/silent_edge_ai/biquote_market_data.py"
+      - "src/silent_edge_ai/live_analysis.py"
       - "scripts/smoke_biquote_market_data.py"
       - "tests/test_biquote_market_data.py"
+      - "tests/test_live_analysis.py"
       - ".github/workflows/biquote-live-smoke.yml"
   workflow_dispatch:
 
@@ -29,7 +31,7 @@ jobs:
         run: python -m pip install -e ".[dev]"
       - name: Run focused BiQuote adapter tests
         run: |
-          python -m pytest tests/test_biquote_market_data.py -q
-          python -m ruff check src/silent_edge_ai/biquote_market_data.py scripts/smoke_biquote_market_data.py tests/test_biquote_market_data.py
+          python -m pytest tests/test_biquote_market_data.py tests/test_live_analysis.py -q
+          python -m ruff check src/silent_edge_ai/biquote_market_data.py src/silent_edge_ai/live_analysis.py scripts/smoke_biquote_market_data.py tests/test_biquote_market_data.py tests/test_live_analysis.py
       - name: Verify live FX and metals quotes and candles
         run: python scripts/smoke_biquote_market_data.py

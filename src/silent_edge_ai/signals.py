@@ -95,7 +95,6 @@ SIGNAL_CONFIGS: dict[MarketCategory, SignalConfig] = {
     MarketCategory.CRYPTO: SignalConfig(),
     MarketCategory.FOREX: SignalConfig(),
     MarketCategory.METALS: SignalConfig(),
-    MarketCategory.INDICES: SignalConfig(),
 }
 
 

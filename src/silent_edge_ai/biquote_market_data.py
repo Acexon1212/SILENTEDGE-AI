@@ -1,4 +1,4 @@
-"""Read-only BiQuote REST adapter for FX, metals and index CFD research."""
+"""Read-only BiQuote REST adapter for supported FX and metals instruments."""
 from __future__ import annotations
 
 import json
@@ -69,8 +69,6 @@ class BiQuotePublicClient:
     def provider_symbol(symbol: str) -> str:
         if symbol in BIQUOTE_SYMBOLS:
             return BIQUOTE_SYMBOLS[symbol]
-        if symbol in {"US100", "US500", "US30", "DXY"}:
-            return symbol
         raise ValueError(f"Unsupported BiQuote symbol mapping: {symbol}")
 
     def latest_tick(self, symbol: str, allow_stale: bool = False) -> BiQuoteTick:
@@ -106,7 +104,10 @@ class BiQuotePublicClient:
                 raise TypeError("bars must be a list")
             result = []
             for bar in bars:
-                timestamp = datetime.fromisoformat(str(bar["openTime"])).astimezone(UTC)
+                timestamp = datetime.fromisoformat(str(bar["openTime"]))
+                if timestamp.tzinfo is None:
+                    raise ValueError("openTime must include a timezone")
+                timestamp = timestamp.astimezone(UTC)
                 candle = Candle(timestamp=timestamp, open=float(bar["open"]), high=float(bar["high"]),
                     low=float(bar["low"]), close=float(bar["close"]), volume=float(bar.get("volume", 0)))
                 result.append(BiQuoteCandle(symbol, interval, candle, bool(bar["isOpen"]), int(bar.get("tickVolume", 0))))

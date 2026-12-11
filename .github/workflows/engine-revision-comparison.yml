@@ -1,0 +1,164 @@
+name: Sequential engine versus foundation walk-forward comparison
+
+on:
+  push:
+    branches:
+      - sequential-confirmation-v2
+    paths:
+      - ".github/workflows/engine-revision-comparison.yml"
+      - "src/silent_edge_ai/**"
+      - "scripts/compare_btcusd_signal_policies.py"
+      - "tests/**"
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: engine-revision-comparison
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out sequential engine
+        uses: actions/checkout@v4
+        with:
+          ref: sequential-confirmation-v2
+          fetch-depth: 0
+
+      - name: Download the same verified Bitfinex BTC/USD archive
+        uses: actions/download-artifact@v4
+        with:
+          name: BTCUSD-Bitfinex-Historical-CSV
+          path: data/archives/bitfinex
+          repository: ${{ github.repository }}
+          run-id: "48683336479"
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install sequential engine dependencies
+        run: python -m pip install -e ".[dev]"
+
+      - name: Run sequential engine walk-forward stress comparison
+        run: |
+          python scripts/compare_btcusd_signal_policies.py \
+            --archive-dir data/archives/bitfinex \
+            --output data/research/sequential-comparison.json \
+            --test-days 30
+
+      - name: Check out unchanged foundation revision
+        run: |
+          git fetch origin foundation
+          git worktree add /tmp/silent-edge-foundation origin/foundation
+
+      - name: Install foundation engine dependencies
+        run: python -m pip install -e "/tmp/silent-edge-foundation[dev]"
+
+      - name: Run foundation engine on the identical archive and test window
+        run: |
+          python /tmp/silent-edge-foundation/scripts/compare_btcusd_signal_policies.py \
+            --archive-dir "$GITHUB_WORKSPACE/data/archives/bitfinex" \
+            --output "$GITHUB_WORKSPACE/data/research/foundation-comparison.json" \
+            --test-days 30
+
+      - name: Build side-by-side baseline engine comparison
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("data/research")
+          sequential = json.loads((root / "sequential-comparison.json").read_text())
+          foundation = json.loads((root / "foundation-comparison.json").read_text())
+          if sequential["archive_manifest"] != foundation["archive_manifest"]:
+              raise SystemExit("Archive manifests differ; comparison is invalid")
+
+          def extract(payload):
+              rows = {}
+              for scenario in payload["cost_scenarios"]:
+                  for variant in scenario["variants"]:
+                      if variant["name"] == "baseline_all_required_evidence":
+                          key = (scenario["starting_balance_usd"], scenario["scenario"])
+                          rows[key] = {
+                              "trades": variant["total_trades"],
+                              "setups": variant["total_setups"],
+                              "win_rate": variant["aggregate_win_rate"],
+                              "profit_factor": variant["aggregate_profit_factor"],
+                              "net_pnl_usd_sum_of_independent_folds": variant["net_profit_loss_usd"],
+                              "mean_fold_expectancy_r": variant["mean_fold_expectancy_r"],
+                              "max_fold_drawdown_fraction": variant["maximum_fold_drawdown_fraction"],
+                              "positive_folds": variant["positive_folds"],
+                              "fold_count": variant["fold_count"],
+                              "sample_status": variant["sample_status"],
+                          }
+              return rows
+
+          old = extract(foundation)
+          new = extract(sequential)
+          if set(old) != set(new):
+              raise SystemExit("Foundation and sequential runs do not contain matching scenarios")
+          comparisons = []
+          for balance, scenario in sorted(old):
+              before, after = old[(balance, scenario)], new[(balance, scenario)]
+              comparisons.append({
+                  "starting_balance_usd": balance,
+                  "cost_scenario": scenario,
+                  "foundation": before,
+                  "sequential": after,
+                  "delta_sequential_minus_foundation": {
+                      metric: (
+                          after[metric] - before[metric]
+                          if isinstance(after[metric], (int, float))
+                          and isinstance(before[metric], (int, float))
+                          else None
+                      )
+                      for metric in (
+                          "trades", "setups", "win_rate", "profit_factor",
+                          "net_pnl_usd_sum_of_independent_folds",
+                          "mean_fold_expectancy_r", "max_fold_drawdown_fraction",
+                          "positive_folds",
+                      )
+                  },
+              })
+
+          report = {
+              "status": "COMPLETED",
+              "market": sequential["market"],
+              "provider": sequential["provider"],
+              "test_days": sequential["test_days"],
+              "test_candles": sequential["test_candles"],
+              "archive_manifest": sequential["archive_manifest"],
+              "foundation_commit": "${{ github.event.before }}",
+              "sequential_commit": "${{ github.sha }}",
+              "same_archive_verified": True,
+              "same_test_window": True,
+              "same_cost_scenarios": True,
+              "execution_cost_note": "All spread, slippage and commission values are illustrative stress assumptions, not verified venue quotes.",
+              "comparison": comparisons,
+              "interpretation_limits": [
+                  "This compares the production baseline policy across two code revisions; it is not a strategy optimization.",
+                  "Each daily fold resets capital. Summed fold P&L is not a compounded account curve.",
+                  "A 30-day BTC/USD sample is preliminary and does not establish statistical robustness.",
+                  "The long-only spot simulator skips short signals and does not model exchange minimum order sizes or account-specific fee tiers.",
+                  "No result is a prediction or a promise of future performance."
+              ]
+          }
+          (root / "engine-revision-comparison.json").write_text(
+              json.dumps(report, indent=2, sort_keys=True)
+          )
+          print(json.dumps({
+              "status": report["status"],
+              "comparisons": len(comparisons),
+              "output": str(root / "engine-revision-comparison.json")
+          }, indent=2))
+          PY
+
+      - name: Upload reproducible engine comparison
+        uses: actions/upload-artifact@v4
+        with:
+          name: SILENT-EDGE-Foundation-vs-Sequential-Research
+          path: data/research/*comparison.json
+          if-no-files-found: error
+          retention-days: 30

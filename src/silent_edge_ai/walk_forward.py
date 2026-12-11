@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from silent_edge_ai.archive_manager import HistoricalDataset
 from silent_edge_ai.backtest import BacktestConfig, BacktestResult, run_backtest
 from silent_edge_ai.instruments import MarketCategory
-from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES
+from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES, MarketAnalysis
 from silent_edge_ai.pipeline_adapter import build_pipeline_setups
 from silent_edge_ai.signals import SignalConfig
 from silent_edge_ai.validation import chronological_walk_forward_splits
@@ -56,6 +56,7 @@ def run_archive_walk_forward(
     test_size: int,
     signal_config: SignalConfig | None = None,
     max_history_candles: int = 2000,
+    analysis_cache: dict[datetime, MarketAnalysis] | None = None,
 ) -> WalkForwardBacktestReport:
     """Evaluate causal strategy signals on successive unseen 5-minute blocks.
 
@@ -112,6 +113,7 @@ def run_archive_walk_forward(
             signal_config=signal_config,
             decision_start_time=test_start,
             max_history_candles=max_history_candles,
+            analysis_cache=analysis_cache,
         )
         test_setups = tuple(
             setup for setup in all_causal_setups

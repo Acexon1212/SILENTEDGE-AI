@@ -9,10 +9,12 @@ import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 
 from silent_edge_ai.archive_manager import HistoricalDataset
 from silent_edge_ai.backtest import BacktestConfig
 from silent_edge_ai.instruments import MarketCategory
+from silent_edge_ai.pipeline import MarketAnalysis
 from silent_edge_ai.signals import SignalConfig
 from silent_edge_ai.walk_forward import (
     WalkForwardBacktestReport,
@@ -91,6 +93,8 @@ def run_strategy_experiments(
         raise ValueError("Sample review thresholds must be positive")
 
     results: list[StrategyExperimentResult] = []
+    # Shared across policy variants: expensive candle analysis is policy-neutral.
+    analysis_cache: dict[datetime, MarketAnalysis] = {}
     symbol = datasets_by_timeframe.get("5m")
     if symbol is None:
         raise ValueError("A 5m archive dataset is required")
@@ -103,6 +107,7 @@ def run_strategy_experiments(
             test_size=test_size,
             signal_config=policy,
             max_history_candles=max_history_candles,
+            analysis_cache=analysis_cache,
         )
         trades = tuple(
             trade for fold in report.folds for trade in fold.result.trades

@@ -108,4 +108,4 @@ def test_workflow_rejects_empty_archive_list(tmp_path):
                 test_size=20,
                 registry=MagicMock(),
             )
-    assert importer.call_count == 1
+    importer.assert_not_called()

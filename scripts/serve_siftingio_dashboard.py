@@ -15,7 +15,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from silent_edge_ai.signals import EvidenceGroup
 from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer
 from silent_edge_ai.siftingio_live_market_data import SiftingIOLiveClient
 
@@ -174,7 +173,7 @@ def main() -> None:
     def feed_thread() -> None:
         try:
             asyncio.run(consume())
-        except Exception as exc:  # surfaced to dashboard operator, never hidden
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:  # surface feed failures
             state.set_status(f"Fatal feed/analyzer error: {type(exc).__name__}: {exc}")
 
     threading.Thread(target=feed_thread, name="siftingio-feed", daemon=True).start()

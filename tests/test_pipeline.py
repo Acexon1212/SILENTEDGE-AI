@@ -196,6 +196,30 @@ def test_rescored_cached_analysis_matches_direct_policy_analysis():
 
 
 
+def test_rescoring_cannot_bypass_missing_sequential_setup_confirmation():
+    data = market_data()
+    analysis = analyze_market(
+        symbol="BTC/USD",
+        category=MarketCategory.CRYPTO,
+        candles_by_timeframe=data,
+    )
+    bullish_votes = {group: 1 for group in SIGNAL_CONFIGS[MarketCategory.CRYPTO].weights}
+    blocked = replace(
+        analysis,
+        votes=bullish_votes,
+        setup_sequence_status="WAIT: no fresh 15m liquidity sweep",
+    )
+    permissive_policy = replace(
+        SIGNAL_CONFIGS[MarketCategory.CRYPTO],
+        required_groups=frozenset(),
+        minimum_data_coverage=1,
+    )
+    result = rescore_market_analysis(blocked, permissive_policy)
+    assert result.signal.action is SignalAction.WAIT
+    assert result.signal.entry is None
+    assert "WAIT: no fresh 15m liquidity sweep" in result.signal.reasons
+
+
 def test_pipeline_marks_volume_evidence_unavailable_when_provider_has_no_live_volume():
     result = analyze_market(
         symbol="EUR/USD",

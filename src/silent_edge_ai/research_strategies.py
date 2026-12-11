@@ -11,7 +11,7 @@ from datetime import datetime
 from silent_edge_ai.backtest import BacktestSetup
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.models import Candle
-from silent_edge_ai.pipeline import MarketAnalysis, analyze_market
+from silent_edge_ai.pipeline import analyze_market, MarketAnalysis
 from silent_edge_ai.structure import StructureEvent
 
 

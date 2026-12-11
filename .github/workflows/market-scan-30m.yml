@@ -33,7 +33,7 @@ jobs:
         run: python -m pip install -e .
       - name: Run read-only scan for all configured markets
         env:
-          # Deliberately uses a NEW secret name so an exposed old key is never reused.
+          # Keep the rotated credential server-side; never expose it in logs or artifacts.
           SIFTINGIO_API_KEY: ${{ secrets.SIFTINGIO_API_KEY_ROTATED }}
         run: python scripts/run_scheduled_market_scan.py
       - name: Save latest scan report

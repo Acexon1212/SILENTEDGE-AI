@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import io
 import math
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 from typing import TextIO
 
@@ -86,8 +88,6 @@ def import_ohlcvt_csv(
     except UnicodeDecodeError as exc:
         raise ValueError("archive must be UTF-8 CSV") from exc
 
-    import io
-
     rows, first_line = _read_rows(io.StringIO(text))
     if not rows:
         raise ValueError("OHLCVT archive contains a header but no data rows")
@@ -127,7 +127,7 @@ def import_ohlcvt_csv(
 
     gap_count = 0
     missing_count = 0
-    for previous, current in zip(candles, candles[1:]):
+    for previous, current in pairwise(candles):
         steps = int((current.timestamp - previous.timestamp) / interval)
         if steps > 1:
             gap_count += 1

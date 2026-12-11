@@ -1,5 +1,6 @@
 """Read-only BiQuote REST adapter for FX, metals and index CFD research."""
 from __future__ import annotations
+
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -8,6 +9,7 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+
 from silent_edge_ai.models import Candle
 
 BIQUOTE_BASE_URL = "https://biquote.io"
@@ -75,7 +77,7 @@ class BiQuotePublicClient:
         provider_symbol = self.provider_symbol(symbol)
         payload = self._get_json(f"/api/{provider_symbol}", {"allowStale": str(allow_stale).lower()})
         try:
-            timestamp = datetime.fromisoformat(str(payload["timestamp"]).replace("Z", "+00:00")).astimezone(UTC)
+            timestamp = datetime.fromisoformat(str(payload["timestamp"])).astimezone(UTC)
             bid, ask, mid = float(payload["bid"]), float(payload["ask"]), float(payload["mid"])
             age = float(payload["quoteAgeSeconds"])
             spread = float(payload.get("spread", ask - bid))
@@ -101,10 +103,10 @@ class BiQuotePublicClient:
                 raise ValueError("response symbol or interval mismatch")
             bars = payload["bars"]
             if not isinstance(bars, list):
-                raise ValueError("bars must be a list")
+                raise TypeError("bars must be a list")
             result = []
             for bar in bars:
-                timestamp = datetime.fromisoformat(str(bar["openTime"]).replace("Z", "+00:00")).astimezone(UTC)
+                timestamp = datetime.fromisoformat(str(bar["openTime"])).astimezone(UTC)
                 candle = Candle(timestamp=timestamp, open=float(bar["open"]), high=float(bar["high"]),
                     low=float(bar["low"]), close=float(bar["close"]), volume=float(bar.get("volume", 0)))
                 result.append(BiQuoteCandle(symbol, interval, candle, bool(bar["isOpen"]), int(bar.get("tickVolume", 0))))

@@ -110,3 +110,36 @@ def test_minute_aggregation_does_not_fill_missing_minute():
     start -= start % 300
     minutes = [candle(start + i * 60) for i in (0, 1, 3, 4)]
     assert SiftingIOClient.aggregate_minutes(minutes, 300) == []
+
+
+
+def test_historical_request_retries_temporary_server_errors(monkeypatch):
+    import silent_edge_ai.siftingio_market_data as market_data
+    from urllib.error import HTTPError
+
+    attempts = {"count": 0}
+
+    class Response:
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self):
+            return json.dumps({"data": [], "meta": {}}).encode()
+
+    def flaky_urlopen(_request, timeout):
+        attempts["count"] += 1
+        if attempts["count"] < 3:
+            raise HTTPError("https://api.sifting.io/test", 503, "Unavailable",
+                            {"Retry-After": "0"}, None)
+        return Response()
+
+    monkeypatch.setattr(market_data, "urlopen", flaky_urlopen)
+    monkeypatch.setattr(market_data.time, "sleep", lambda _seconds: None)
+    client = SiftingIOClient(api_key="test", request_interval=0, rate_limit_retries=2)
+    assert client._get("/test", {}) == {"data": [], "meta": {}}
+    assert attempts["count"] == 3

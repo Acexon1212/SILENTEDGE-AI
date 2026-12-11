@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from silent_edge_ai.kraken_live_analysis import KrakenLiveAnalyzer
 from silent_edge_ai.okx_live_analysis import OKXLiveAnalyzer
 from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer
 from silent_edge_ai.siftingio_live_market_data import SiftingIOLiveClient
@@ -24,7 +25,7 @@ from silent_edge_ai.siftingio_live_market_data import SiftingIOLiveClient
 ROOT = Path(__file__).resolve().parents[1]
 HTML_PATH = ROOT / "dashboard" / "live.html"
 FX_METAL_SYMBOLS = ("EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD", "XAG/USD")
-CRYPTO_SYMBOLS = ("BTC/USDT", "ETH/USDT", "SOL/USDT")
+CRYPTO_SYMBOLS = ("BTC/USD", "ETH/USD", "SOL/USD", "BTC/USDT", "ETH/USDT", "SOL/USDT")
 SYMBOLS = CRYPTO_SYMBOLS + FX_METAL_SYMBOLS
 
 
@@ -136,6 +137,8 @@ class DashboardState:
         }
         with self.lock:
             self.analyses[symbol] = payload
+            last_candle = histories["5m"][-1]
+            self.ticks[symbol] = {"price": last_candle.close, "time": iso(last_candle.timestamp), "bid": None, "ask": None, "source": "Last closed 5m candle"}
             self.updated_at = iso(datetime.now(UTC))
             self.status = "CONNECTED"
 
@@ -179,6 +182,7 @@ def main() -> None:
     client = SiftingIOLiveClient(status_callback=state.set_status)
     analyzer = SiftingIOLiveAnalyzer(stream_client=client, status_callback=state.set_status)
     okx_analyzer = OKXLiveAnalyzer(status_callback=state.set_status)
+    kraken_analyzer = KrakenLiveAnalyzer(status_callback=state.set_status)
     okx_client = okx_analyzer.stream_client
 
     async def consume_one(source: Any) -> None:
@@ -186,7 +190,9 @@ def main() -> None:
             state.update(source, update.symbol, update.analysis)
 
     async def consume() -> None:
-        await asyncio.gather(consume_one(analyzer), consume_one(okx_analyzer))
+        await asyncio.gather(
+            consume_one(analyzer), consume_one(okx_analyzer), consume_one(kraken_analyzer)
+        )
 
     def feed_thread() -> None:
         try:
@@ -194,7 +200,7 @@ def main() -> None:
         except (OSError, RuntimeError, ValueError, TypeError) as exc:  # surface feed failures
             state.set_status(f"Fatal feed/analyzer error: {type(exc).__name__}: {exc}")
 
-    threading.Thread(target=feed_thread, name="siftingio-feed", daemon=True).start()
+    threading.Thread(target=feed_thread, name="market-data-feeds", daemon=True).start()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:

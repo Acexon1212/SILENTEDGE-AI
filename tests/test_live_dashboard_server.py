@@ -13,7 +13,7 @@ def test_live_dashboard_module_can_be_imported_without_starting_server():
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert module.SYMBOLS == ("BTC/USDT", "ETH/USDT", "SOL/USDT", "EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD", "XAG/USD")
+    assert module.SYMBOLS == ("BTC/USD", "ETH/USD", "SOL/USD", "BTC/USDT", "ETH/USDT", "SOL/USDT", "EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD", "XAG/USD")
 
 
 def test_live_analyzer_history_snapshot_is_immutable_copy():

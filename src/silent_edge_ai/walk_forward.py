@@ -10,6 +10,7 @@ from silent_edge_ai.backtest import BacktestConfig, BacktestResult, run_backtest
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES
 from silent_edge_ai.pipeline_adapter import build_pipeline_setups
+from silent_edge_ai.signals import SignalConfig
 from silent_edge_ai.validation import chronological_walk_forward_splits
 
 _TIMEFRAME_DURATIONS = {
@@ -53,6 +54,7 @@ def run_archive_walk_forward(
     config: BacktestConfig,
     initial_train_size: int,
     test_size: int,
+    signal_config: SignalConfig | None = None,
 ) -> WalkForwardBacktestReport:
     """Evaluate causal strategy signals on successive unseen 5-minute blocks.
 
@@ -104,6 +106,7 @@ def run_archive_walk_forward(
             symbol=symbol,
             category=category,
             candles_by_timeframe=histories,
+            signal_config=signal_config,
         )
         test_setups = tuple(
             setup for setup in all_causal_setups

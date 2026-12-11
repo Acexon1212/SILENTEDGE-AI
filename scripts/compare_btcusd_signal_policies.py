@@ -27,13 +27,7 @@ def _financial_metrics(trades, initial_equity: float) -> dict:
     gross_loss = -sum(t.gross_pnl for t in trades if t.gross_pnl < 0)
     costs = sum(t.costs for t in trades)
     net_pnl = sum(t.net_pnl for t in trades)
-    equity = initial_equity
-    peak = equity
     max_drawdown_usd = 0.0
-    for trade in trades:
-        equity += trade.net_pnl
-        peak = max(peak, equity)
-        max_drawdown_usd = max(max_drawdown_usd, peak - equity)
     return {
         "starting_balance_usd": initial_equity,
         "ending_balance_usd": initial_equity + net_pnl,
@@ -63,11 +57,20 @@ def summarize_variant(result) -> dict:
             "expectancy_r": fold.result.expectancy,
             "profit_factor": fold.result.profit_factor,
             **_financial_metrics(fold_trades, fold.result.initial_equity),
+            "max_drawdown_usd": fold.result.max_drawdown * fold.result.initial_equity,
+            "max_drawdown_percent": fold.result.max_drawdown * 100,
             "max_drawdown_fraction_from_backtest": fold.result.max_drawdown,
             "daily_drawdown_halts": fold.result.daily_drawdown_halts,
         })
     wins = sum(t.net_pnl > 0 for t in trades)
     metrics = _financial_metrics(trades, 10_000.0)
+    # Each daily fold starts from the same reference equity; take the worst
+    # fold drawdown rather than stitching independent fold curves together.
+    metrics["max_drawdown_usd"] = max(
+        (fold.result.max_drawdown * fold.result.initial_equity for fold in result.report.folds),
+        default=0.0,
+    )
+    metrics["max_drawdown_percent"] = metrics["max_drawdown_usd"] / 10_000.0 * 100
     return {
         "name": result.name,
         "configuration_fingerprint": result.configuration_fingerprint,
@@ -123,27 +126,50 @@ def main() -> None:
         "optional_smart_money_score_65": replace(optional_sm, minimum_signal_score=65),
         "optional_smart_money_score_75": replace(optional_sm, minimum_signal_score=75),
     }
-    # Reference capital and 1% risk are research parameters, not user funds.
-    # Costs are zero only because a verified venue cost schedule is unavailable.
-    backtest_config = BacktestConfig(
-        initial_equity=10_000.0,
-        risk_fraction=0.01,
-        spread_price=0.0,
-        slippage_fraction=0.0,
-        commission_fraction_per_side=0.0,
-        daily_drawdown_limit=0.02,
-    )
-    report = run_strategy_experiments(
-        datasets,
-        category=MarketCategory.CRYPTO,
-        backtest_config=backtest_config,
-        variants=variants,
-        initial_train_size=count - test_candles,
-        test_size=CANDLES_PER_DAY,
-        minimum_trades_for_sample_review=30,
-        minimum_folds_for_sample_review=3,
-        max_history_candles=args.history_candles,
-    )
+    # Illustrative sensitivity assumptions, not asserted exchange quotes.
+    # Fixed quoted spread is in USD; commission is per side; slippage is a
+    # fraction of execution price. Every scenario uses identical OOS folds.
+    cost_scenarios = {
+        "frictionless_reference": (0.0, 0.0, 0.0),
+        "low_cost_stress": (10.0, 0.0002, 0.0005),
+        "medium_cost_stress": (20.0, 0.0005, 0.0010),
+        "high_cost_stress": (40.0, 0.0010, 0.0010),
+    }
+    scenario_results = []
+    shared_analysis_cache = {}
+    for scenario_name, (spread, slippage, commission) in cost_scenarios.items():
+        backtest_config = BacktestConfig(
+            initial_equity=10_000.0,
+            risk_fraction=0.01,
+            spread_price=spread,
+            slippage_fraction=slippage,
+            commission_fraction_per_side=commission,
+            daily_drawdown_limit=0.02,
+        )
+        report = run_strategy_experiments(
+            datasets,
+            category=MarketCategory.CRYPTO,
+            backtest_config=backtest_config,
+            variants=variants,
+            initial_train_size=count - test_candles,
+            test_size=CANDLES_PER_DAY,
+            minimum_trades_for_sample_review=30,
+            minimum_folds_for_sample_review=3,
+            max_history_candles=args.history_candles,
+            analysis_cache=shared_analysis_cache,
+        )
+        scenario_results.append({
+            "scenario": scenario_name,
+            "assumptions": {
+                "quoted_spread_usd": spread,
+                "slippage_fraction": slippage,
+                "slippage_basis_points": slippage * 10_000,
+                "commission_fraction_per_side": commission,
+                "commission_basis_points_per_side": commission * 10_000,
+                "assumption_note": "Illustrative stress input, not a verified Bitfinex fee or live spread.",
+            },
+            "cost_scenarios": scenario_results,
+        })
     payload = {
         "status": "COMPLETED",
         "market": "BTC/USD spot (tBTCUSD)",
@@ -153,11 +179,9 @@ def main() -> None:
         "rolling_history_candles_per_timeframe": args.history_candles,
         "archive_manifest": manifest,
         "execution_cost_model": {
-            "spread_price": 0.0,
-            "slippage_fraction": 0.0,
-            "commission_fraction_per_side": 0.0,
-            "label": "FRICTIONLESS_DIAGNOSTIC_ONLY",
-            "reason": "No verified venue execution-cost schedule selected.",
+            "label": "ILLUSTRATIVE_COST_STRESS_SCENARIOS",
+            "reason": "No verified venue execution-cost schedule selected; scenarios are sensitivities, not exchange quotes.",
+            "scenarios": list(cost_scenarios),
         },
         "risk_model": {
             "reference_equity_usd": 10000.0,
@@ -168,10 +192,11 @@ def main() -> None:
         "method": "Same causal closed-candle pipeline, identical chronological OOS folds, next-candle entries, conservative stop-first same-candle handling. Rolling history is bounded to the configured candle count per timeframe. No production rules changed and no orders submitted.",
         "variants": [summarize_variant(item) for item in report.variants],
         "limitations": [
-            "Frictionless results are not tradable performance.",
+            "All cost scenarios are illustrative; none is a verified venue execution-cost schedule.",
             "A 30-trade threshold is only a minimum review label, not statistical proof.",
             "Variants were specified before this comparison and are not automatically selected.",
             "The FVG counterfactual from the gate diagnostic is not yet integrated into this trade-outcome comparison.",
+            "Each out-of-sample fold resets to the same $10,000 reference equity; aggregate dollar P&L sums fold results and is not a compounded live equity curve.",
             "Historical results do not predict future performance.",
         ],
     }

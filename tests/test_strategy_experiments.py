@@ -67,6 +67,28 @@ def test_runs_each_named_variant_with_same_walk_forward_inputs():
     assert shared_cache is runner.call_args_list[1].kwargs["analysis_cache"]
 
 
+def test_accepts_external_cache_for_reuse_across_cost_scenarios():
+    data = make_data()
+    shared_cache = {}
+    with patch(
+        "silent_edge_ai.strategy_experiments.run_archive_walk_forward",
+        return_value=empty_report(),
+    ) as runner:
+        for _ in range(2):
+            run_strategy_experiments(
+                data,
+                category=MarketCategory.CRYPTO,
+                backtest_config=backtest_config(),
+                variants={"baseline": None},
+                initial_train_size=4,
+                test_size=3,
+                analysis_cache=shared_cache,
+            )
+    assert runner.call_count == 2
+    assert runner.call_args_list[0].kwargs["analysis_cache"] is shared_cache
+    assert runner.call_args_list[1].kwargs["analysis_cache"] is shared_cache
+
+
 def test_rejects_empty_or_invalid_variant_configuration():
     data = make_data()
     with pytest.raises(ValueError, match="At least one"):

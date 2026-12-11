@@ -76,6 +76,7 @@ def run_strategy_experiments(
     minimum_trades_for_sample_review: int = 30,
     minimum_folds_for_sample_review: int = 3,
     max_history_candles: int = 2000,
+    analysis_cache: dict[datetime, MarketAnalysis] | None = None,
 ) -> StrategyExperimentReport:
     """Compare policy variants using the same causal walk-forward partitions.
 
@@ -94,7 +95,8 @@ def run_strategy_experiments(
 
     results: list[StrategyExperimentResult] = []
     # Shared across policy variants: expensive candle analysis is policy-neutral.
-    analysis_cache: dict[datetime, MarketAnalysis] = {}
+    if analysis_cache is None:
+        analysis_cache = {}
     symbol = datasets_by_timeframe.get("5m")
     if symbol is None:
         raise ValueError("A 5m archive dataset is required")

@@ -84,15 +84,16 @@ class SiftingIOClient:
                         raw = gzip.decompress(raw)
                     payload = json.loads(raw.decode("utf-8"))
             except HTTPError as exc:
-                if exc.code == 429:
+                if exc.code in (429, 500, 502, 503, 504):
                     if attempt >= self.rate_limit_retries:
+                        category = "rate limit" if exc.code == 429 else "temporary server failure"
                         raise SiftingIOMarketDataError(
-                            f"SiftingIO rate limit reached for {path} after retries"
+                            f"SiftingIO {category} (HTTP {exc.code}) for {path} after retries"
                         ) from exc
-                    retry_after = exc.headers.get("Retry-After")
+                    retry_after = exc.headers.get("Retry-After") if exc.headers else None
                     try:
                         delay = max(1.0, float(retry_after)) if retry_after else 2.0 ** attempt
-                    except ValueError:
+                    except (TypeError, ValueError):
                         delay = 2.0 ** attempt
                     time.sleep(min(delay, 30.0))
                     continue

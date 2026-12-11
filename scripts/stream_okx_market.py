@@ -5,12 +5,15 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import sys
 
 from silent_edge_ai.okx_market_data import OKXPublicTradesClient
 
 
 async def run(symbols: tuple[str, ...], duration_seconds: int) -> int:
-    client = OKXPublicTradesClient()
+    client = OKXPublicTradesClient(
+        status_callback=lambda message: print(f"[OKX] {message}", file=sys.stderr, flush=True)
+    )
     updates_seen = 0
     try:
         async with asyncio.timeout(duration_seconds):

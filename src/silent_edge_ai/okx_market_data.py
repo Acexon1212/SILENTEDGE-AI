@@ -102,6 +102,7 @@ class OKXPublicTradesClient:
         maximum_reconnect_delay: float = 30.0,
         connector: Callable[..., Any] | None = None,
         sleep: Callable[[float], Any] = asyncio.sleep,
+        status_callback: Callable[[str], None] | None = None,
     ) -> None:
         if initial_reconnect_delay <= 0 or maximum_reconnect_delay < initial_reconnect_delay:
             raise ValueError("Reconnect delays must be positive and maximum >= initial")
@@ -110,6 +111,7 @@ class OKXPublicTradesClient:
         self.maximum_reconnect_delay = maximum_reconnect_delay
         self._connector = connector
         self._sleep = sleep
+        self._status_callback = status_callback
 
     async def stream_ticks(
         self, symbols: tuple[str, ...] = ("BTC/USDT",)
@@ -126,10 +128,16 @@ class OKXPublicTradesClient:
         delay = self.initial_reconnect_delay
         while True:
             try:
+                if self._status_callback is not None:
+                    self._status_callback("Connecting to OKX public WebSocket")
                 async with connector(
                     self.url, ping_interval=20, ping_timeout=20, close_timeout=10
                 ) as websocket:
+                    if self._status_callback is not None:
+                        self._status_callback("WebSocket connected; subscribing to trades")
                     await websocket.send(json.dumps(subscription))
+                    if self._status_callback is not None:
+                        self._status_callback("Trade subscription sent")
                     delay = self.initial_reconnect_delay
                     while True:
                         try:
@@ -155,7 +163,11 @@ class OKXPublicTradesClient:
                             yield tick
             except asyncio.CancelledError:
                 raise
-            except (OSError, TimeoutError, ConnectionError, WebSocketException, OKXMarketDataError):
+            except (OSError, TimeoutError, ConnectionError, WebSocketException, OKXMarketDataError) as exc:
+                if self._status_callback is not None:
+                    self._status_callback(
+                        f"Feed error {type(exc).__name__}: {exc}; reconnecting in {delay:.1f}s"
+                    )
                 await self._sleep(delay)
                 delay = min(delay * 2, self.maximum_reconnect_delay)
 

@@ -1,3 +1,4 @@
+# ruff: noqa: I001
 """Three independent, research-only BTC/USD strategy candidates.
 
 All candidates consume the existing closed-candle MarketAnalysis snapshot.

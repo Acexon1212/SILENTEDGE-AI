@@ -1,6 +1,8 @@
 """Fetch closed BiQuote candles and pass them to the existing analysis pipeline."""
 from __future__ import annotations
-from collections.abc import Mapping
+
+from itertools import pairwise
+
 from silent_edge_ai.biquote_market_data import BiQuotePublicClient
 from silent_edge_ai.instruments import get_instrument
 from silent_edge_ai.models import Candle
@@ -22,10 +24,14 @@ def closed_candles_by_timeframe(
         rows = client.candles(symbol, TIMEFRAME_INTERVALS[timeframe], limit)
         closed = [row.candle for row in rows if not row.is_open]
         if len(closed) < 200:
-            raise ValueError(f"{symbol} {timeframe}: need at least 200 closed candles; received {len(closed)}")
-        for previous, current in zip(closed, closed[1:]):
+            raise ValueError(
+                f"{symbol} {timeframe}: need at least 200 closed candles; received {len(closed)}"
+            )
+        for previous, current in pairwise(closed):
             if current.timestamp <= previous.timestamp:
-                raise ValueError(f"{symbol} {timeframe}: candles are not strictly chronological")
+                raise ValueError(
+                    f"{symbol} {timeframe}: candles are not strictly chronological"
+                )
         result[timeframe] = closed
     return result
 
@@ -36,10 +42,12 @@ def analyze_biquote_market(
     """Fetch 4h/1h/15m/5m closed bars and run BOS/CHoCH/FVG/MTF analysis.
 
     BiQuote FX/CFD tick volume is not exchange-traded volume. The normalized
-    Candle.volume is therefore retained only as provider-reported volume; a
-    zero value remains zero and no synthetic volume is fabricated.
+    Candle.volume is provider-reported only; no synthetic volume is fabricated.
     """
     instrument = get_instrument(symbol)
     candles = closed_candles_by_timeframe(client, instrument.symbol, limit=limit)
-    return analyze_market(symbol=instrument.symbol, category=instrument.category,
-                          candles_by_timeframe=candles)
+    return analyze_market(
+        symbol=instrument.symbol,
+        category=instrument.category,
+        candles_by_timeframe=candles,
+    )

@@ -12,7 +12,7 @@ from silent_edge_ai.backtest import BacktestSetup
 from silent_edge_ai.causal import build_causal_setups
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.models import Candle
-from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES, analyze_market
+from silent_edge_ai.pipeline import (\n    REQUIRED_TIMEFRAMES, MarketAnalysis, analyze_market, rescore_market_analysis,\n)
 from silent_edge_ai.signals import SignalAction, SignalConfig
 
 
@@ -44,12 +44,17 @@ def build_pipeline_setups(
     def build_setup(decision_time, visible_history):
         if any(not visible_history[timeframe] for timeframe in REQUIRED_TIMEFRAMES):
             return None
-        analysis = analyze_market(
-            symbol=symbol,
-            category=category,
-            candles_by_timeframe=visible_history,
-            signal_config=signal_config,
-        )
+        analysis = analysis_cache.get(decision_time) if analysis_cache is not None else None
+        if analysis is None:
+            analysis = analyze_market(
+                symbol=symbol,
+                category=category,
+                candles_by_timeframe=visible_history,
+            )
+            if analysis_cache is not None:
+                analysis_cache[decision_time] = analysis
+        if signal_config is not None:
+            analysis = rescore_market_analysis(analysis, signal_config)
         signal = analysis.signal
         if signal.action not in (SignalAction.BUY, SignalAction.SELL):
             return None

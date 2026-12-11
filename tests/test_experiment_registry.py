@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+import sqlite3
 
 import pytest
 
@@ -107,7 +108,7 @@ def test_registry_rejects_duplicate_ids(tmp_path):
         "experiment_id": identifier,
     }
     registry.save(report, **kwargs)
-    with pytest.raises(Exception):
+    with pytest.raises(sqlite3.IntegrityError):
         registry.save(report, **kwargs)
 
 

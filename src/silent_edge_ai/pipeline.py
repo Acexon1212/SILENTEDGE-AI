@@ -339,7 +339,6 @@ def analyze_market(
         rsi_value=five_minute.rsi,
         timeframe_directions=[evidence[key].direction for key in REQUIRED_TIMEFRAMES],
     )
-    overlap = latest_session.london_new_york_overlap
     if (
         (category == MarketCategory.FOREX and latest_session.market_status != "OPEN")
         or latest_session.asian_range_high is None

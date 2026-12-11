@@ -72,7 +72,7 @@ async def test_stream_candles_emits_closed_hourly_and_complete_four_hour_bars():
 
     class FixtureClient(SiftingIOLiveClient):
         async def stream_ticks(self):
-            for hour in range(6):
+            for hour in range(9):
                 yield TradeTick(
                     "EUR/USD", start + timedelta(hours=hour), 1.0 + hour, 0.0
                 )
@@ -87,9 +87,9 @@ async def test_stream_candles_emits_closed_hourly_and_complete_four_hour_bars():
     ]
     # First hourly bar is conservatively discarded because it may predate connect.
     assert [item.candle.timestamp for item in closed_hours] == [
-        start + timedelta(hours=i) for i in (1, 2, 3, 4)
+        start + timedelta(hours=i) for i in range(1, 8)
     ]
     assert len(closed_four_hours) == 1
-    assert closed_four_hours[0].candle.timestamp == start + timedelta(hours=0)
-    assert closed_four_hours[0].candle.open == 2.0
-    assert closed_four_hours[0].candle.close == 5.0
+    assert closed_four_hours[0].candle.timestamp == start + timedelta(hours=4)
+    assert closed_four_hours[0].candle.open == 5.0
+    assert closed_four_hours[0].candle.close == 8.0

@@ -31,6 +31,7 @@ def build_causal_setups(
     *,
     decision_timeframe: str = "5m",
     decision_start_time: datetime | None = None,
+    decision_end_time: datetime | None = None,
     max_history_candles: int | None = None,
 ) -> tuple[BacktestSetup, ...]:
     """Call a strategy only with data fully closed at each decision time.
@@ -50,6 +51,10 @@ def build_causal_setups(
         raise ValueError("max_history_candles must be positive")
     if decision_start_time is not None and decision_start_time.tzinfo is None:
         raise ValueError("decision_start_time must be timezone-aware")
+    if decision_end_time is not None and decision_end_time.tzinfo is None:
+        raise ValueError("decision_end_time must be timezone-aware")
+    if decision_start_time is not None and decision_end_time is not None and decision_end_time <= decision_start_time:
+        raise ValueError("decision_end_time must be after decision_start_time")
 
     close_times_by_timeframe: dict[str, tuple[datetime, ...]] = {}
     for timeframe, candles in candles_by_timeframe.items():
@@ -72,6 +77,8 @@ def build_causal_setups(
             decision_candle.timestamp + TIMEFRAME_DURATIONS[decision_timeframe]
         )
         if decision_start_time is not None and decision_time < decision_start_time:
+            continue
+        if decision_end_time is not None and decision_time >= decision_end_time:
             continue
 
         visible: dict[str, tuple[Candle, ...]] = {}
@@ -107,6 +114,7 @@ def build_causal_setup_groups(
     *,
     decision_timeframe: str = "5m",
     decision_start_time: datetime | None = None,
+    decision_end_time: datetime | None = None,
     max_history_candles: int | None = None,
 ) -> dict[str, tuple[BacktestSetup, ...]]:
     """Generate multiple named strategy streams in one causal candle pass.
@@ -125,6 +133,10 @@ def build_causal_setup_groups(
         raise ValueError("max_history_candles must be positive")
     if decision_start_time is not None and decision_start_time.tzinfo is None:
         raise ValueError("decision_start_time must be timezone-aware")
+    if decision_end_time is not None and decision_end_time.tzinfo is None:
+        raise ValueError("decision_end_time must be timezone-aware")
+    if decision_start_time is not None and decision_end_time is not None and decision_end_time <= decision_start_time:
+        raise ValueError("decision_end_time must be after decision_start_time")
 
     close_times_by_timeframe: dict[str, tuple[datetime, ...]] = {}
     for timeframe, candles in candles_by_timeframe.items():
@@ -151,6 +163,8 @@ def build_causal_setup_groups(
     for decision_candle in decision_candles[start_index:]:
         decision_time = decision_candle.timestamp + duration
         if decision_start_time is not None and decision_time < decision_start_time:
+            continue
+        if decision_end_time is not None and decision_time >= decision_end_time:
             continue
         visible: dict[str, tuple[Candle, ...]] = {}
         for timeframe, candles in candles_by_timeframe.items():

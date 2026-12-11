@@ -101,3 +101,22 @@ def test_invalid_causal_window_is_rejected():
             {"5m": data}, lambda *_: None,
             decision_start_time=datetime(2026, 1, 1),
         )
+
+
+def test_causal_group_end_time_is_exclusive_to_prevent_fold_boundary_duplicates():
+    from silent_edge_ai.causal import build_causal_setup_groups
+
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    data = [candle(start + timedelta(minutes=5 * i), 100 + i) for i in range(4)]
+    observed = []
+
+    def builder(decision, history):
+        observed.append(decision)
+        return {}
+
+    build_causal_setup_groups(
+        {"5m": data}, builder,
+        decision_start_time=start + timedelta(minutes=5),
+        decision_end_time=start + timedelta(minutes=15),
+    )
+    assert observed == [start + timedelta(minutes=5), start + timedelta(minutes=10)]

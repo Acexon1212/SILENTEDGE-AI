@@ -162,6 +162,7 @@ def main() -> None:
             histories,
             build_all,
             decision_start_time=test_start,
+            decision_end_time=test_end,
             max_history_candles=args.history_candles,
         )
         for candidate in CANDIDATES:

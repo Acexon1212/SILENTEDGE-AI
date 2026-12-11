@@ -6,9 +6,8 @@ research-only signal. It never places orders or fetches data itself.
 from __future__ import annotations
 
 import itertools
-from dataclasses import replace
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC
 
 from silent_edge_ai.candlestick_patterns import detect_candlestick_patterns

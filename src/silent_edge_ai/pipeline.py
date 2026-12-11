@@ -341,7 +341,7 @@ def analyze_market(
     )
     overlap = latest_session.london_new_york_overlap
     if (
-        (category != MarketCategory.CRYPTO and latest_session.market_status != "OPEN")
+        (category == MarketCategory.FOREX and latest_session.market_status != "OPEN")
         or latest_session.asian_range_high is None
         or latest_session.asian_range_low is None
     ):
@@ -397,13 +397,15 @@ def analyze_market(
     )
     market_status = (
         "OPEN_24_7" if category == MarketCategory.CRYPTO
-        else latest_session.market_status
+        else latest_session.market_status if category == MarketCategory.FOREX
+        else "PROVIDER_HOURS_UNVERIFIED"
     )
     market_status_reason = (
         "Crypto markets trade continuously" if category == MarketCategory.CRYPTO
-        else latest_session.market_status_reason
+        else latest_session.market_status_reason if category == MarketCategory.FOREX
+        else "Metals hours vary by provider and instrument; schedule not verified"
     )
-    if category != MarketCategory.CRYPTO and market_status == "CLOSED":
+    if category == MarketCategory.FOREX and market_status == "CLOSED":
         signal = replace(
             signal,
             action=SignalAction.WAIT,
@@ -471,7 +473,7 @@ def rescore_market_analysis(
         structure_stop=structure_stop,
         config=signal_config,
     )
-    if analysis.category != MarketCategory.CRYPTO and analysis.market_status == "CLOSED":
+    if analysis.category == MarketCategory.FOREX and analysis.market_status == "CLOSED":
         signal = replace(
             signal,
             action=SignalAction.WAIT,

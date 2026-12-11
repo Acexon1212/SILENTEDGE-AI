@@ -22,6 +22,31 @@ TIMEFRAMES = ("5m", "15m", "1h", "4h")
 CANDLES_PER_DAY = 288
 
 
+def _financial_metrics(trades, initial_equity: float) -> dict:
+    gross_profit = sum(t.gross_pnl for t in trades if t.gross_pnl > 0)
+    gross_loss = -sum(t.gross_pnl for t in trades if t.gross_pnl < 0)
+    costs = sum(t.costs for t in trades)
+    net_pnl = sum(t.net_pnl for t in trades)
+    equity = initial_equity
+    peak = equity
+    max_drawdown_usd = 0.0
+    for trade in trades:
+        equity += trade.net_pnl
+        peak = max(peak, equity)
+        max_drawdown_usd = max(max_drawdown_usd, peak - equity)
+    return {
+        "starting_balance_usd": initial_equity,
+        "ending_balance_usd": initial_equity + net_pnl,
+        "gross_profit_usd": gross_profit,
+        "gross_loss_usd": gross_loss,
+        "total_execution_costs_usd": costs,
+        "net_profit_loss_usd": net_pnl,
+        "return_percent": net_pnl / initial_equity * 100,
+        "max_drawdown_usd": max_drawdown_usd,
+        "max_drawdown_percent": max_drawdown_usd / initial_equity * 100,
+    }
+
+
 def summarize_variant(result) -> dict:
     folds = []
     trades = []
@@ -37,13 +62,12 @@ def summarize_variant(result) -> dict:
             "win_rate": fold.result.win_rate,
             "expectancy_r": fold.result.expectancy,
             "profit_factor": fold.result.profit_factor,
-            "net_pnl_reference_usd": fold.result.final_equity - fold.result.initial_equity,
-            "max_drawdown": fold.result.max_drawdown,
+            **_financial_metrics(fold_trades, fold.result.initial_equity),
+            "max_drawdown_fraction_from_backtest": fold.result.max_drawdown,
             "daily_drawdown_halts": fold.result.daily_drawdown_halts,
         })
     wins = sum(t.net_pnl > 0 for t in trades)
-    gross_profit = sum(t.net_pnl for t in trades if t.net_pnl > 0)
-    gross_loss = -sum(t.net_pnl for t in trades if t.net_pnl < 0)
+    metrics = _financial_metrics(trades, 10_000.0)
     return {
         "name": result.name,
         "configuration_fingerprint": result.configuration_fingerprint,
@@ -53,11 +77,10 @@ def summarize_variant(result) -> dict:
         "total_setups": sum(f["setups"] for f in folds),
         "total_trades": len(trades),
         "aggregate_win_rate": wins / len(trades) if trades else 0.0,
-        "aggregate_profit_factor": gross_profit / gross_loss if gross_loss else None,
-        "total_net_pnl_reference_usd": sum(t.net_pnl for t in trades),
+        "aggregate_profit_factor": result.profit_factor,
+        **metrics,
         "mean_fold_expectancy_r": result.report.mean_fold_expectancy,
-        "maximum_fold_drawdown": max((f["max_drawdown"] for f in folds), default=0.0),
-        "total_execution_costs_reference_usd": sum(t.costs for t in trades),
+        "maximum_fold_drawdown_fraction": max((f["max_drawdown_fraction_from_backtest"] for f in folds), default=0.0),
         "folds": folds,
     }
 

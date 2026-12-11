@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 
-from silent_edge_ai.siftingio_live_market_data import SiftingIOLiveClient
+from silent_edge_ai.siftingio_live_market_data import SiftingIOLiveClient, SiftingIOLiveError
 
 EXPECTED = {"EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD", "XAG/USD"}
 
@@ -23,7 +23,7 @@ async def main() -> int:
         await asyncio.wait_for(collect(), timeout=35)
     except TimeoutError:
         print("SIFTINGIO_WS_TIMEOUT=35s")
-    except Exception as exc:
+    except SiftingIOLiveError as exc:
         print(f"SIFTINGIO_WS_ERROR={type(exc).__name__}: {exc}")
         return 1
 

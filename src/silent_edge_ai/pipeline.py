@@ -385,6 +385,17 @@ def analyze_market(
     else:
         session_vote = 0
 
+    fvg_votes = {
+        timeframe: _fvg_vote(candles_by_timeframe[timeframe], structures[timeframe])
+        for timeframe in REQUIRED_TIMEFRAMES
+    }
+    available_fvg_votes = [value for value in fvg_votes.values() if value is not None]
+    fvg_vote = (
+        available_fvg_votes[0]
+        if available_fvg_votes and all(value == available_fvg_votes[0] for value in available_fvg_votes)
+        else 0 if available_fvg_votes else None
+    )
+
     votes = {
         EvidenceGroup.TREND: trend_vote,
         EvidenceGroup.MOMENTUM: momentum_vote,
@@ -396,11 +407,7 @@ def analyze_market(
         EvidenceGroup.CANDLESTICK: candlestick_vote,
         EvidenceGroup.CHART_PATTERN: chart_vote,
         EvidenceGroup.SMART_MONEY: liquidity_metrics.directional_vote,
-        EvidenceGroup.FAIR_VALUE_GAP: (
-            _fvg_vote(candles_by_timeframe["15m"], structure_15m)
-            if _fvg_vote(candles_by_timeframe["15m"], structure_15m) is not None
-            else _fvg_vote(candles_by_timeframe["5m"], structure_5m)
-        ),
+        EvidenceGroup.FAIR_VALUE_GAP: fvg_vote,
     }
 
     entry = five_minute.latest_close

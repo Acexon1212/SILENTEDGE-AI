@@ -518,3 +518,19 @@ and feed health. The live quote is visually separate from the last closed
 candle. The SiftingIO FX/metals quote stream does not provide consolidated
 traded volume, so volume-dependent evidence remains unavailable rather than
 being fabricated. The dashboard is read-only and has no order-placement API.
+
+
+### Railway container deployment preparation
+
+The repository includes a Railway deployment definition in `railway.json`. It builds the existing Dockerfile, binds the HTTP server to Railway's runtime `PORT`, restarts on failure, and exposes an unauthenticated `/healthz` process-health check. The health route returns no market data and does not bypass authentication for the dashboard or API.
+
+For a deployment, configure these variables in the Railway service settings (never in Git):
+
+- `SIFTINGIO_API_KEY` — SiftingIO server-side key.
+- `SILENT_EDGE_DASHBOARD_USERNAME` — a unique dashboard username.
+- `SILENT_EDGE_DASHBOARD_PASSWORD` — a strong, unique password.
+- `SILENT_EDGE_DASHBOARD_HOST=0.0.0.0` — required for container access.
+
+Railway's Hobby plan currently has a $5/month minimum usage charge; actual usage may exceed that. Its persistent-service model is suitable for a continuously running feed, unlike an idle-sleeping free web service. This config is deployment preparation only: no Railway account has been connected and no service has been deployed.
+
+**Market coverage warning:** the current `serve_siftingio_dashboard.py` dashboard serves the five SiftingIO FX/metals instruments only. The three crypto pairs on USD and the three USDT crypto pairs remain on their separate market-data integrations and are not yet unified into this browser dashboard. Do not treat the deployed terminal as an 11-instrument live dashboard until that integration and per-market live-feed verification are complete.

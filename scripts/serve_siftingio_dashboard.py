@@ -190,7 +190,12 @@ def main() -> None:
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            if self.path == "/api/state":
+            if self.path == "/healthz":
+                body = b"ok"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+            elif self.path == "/api/state":
                 body = json.dumps(state.snapshot(client), allow_nan=False).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -212,7 +217,7 @@ def main() -> None:
             print(f"[dashboard-http] {format % args}")
 
     host = os.environ.get("SILENT_EDGE_DASHBOARD_HOST", "127.0.0.1")
-    port = int(os.environ.get("SILENT_EDGE_DASHBOARD_PORT", "8765"))
+    port = int(os.environ.get("PORT", os.environ.get("SILENT_EDGE_DASHBOARD_PORT", "8765")))
     username = os.environ.get("SILENT_EDGE_DASHBOARD_USERNAME", "")
     password = os.environ.get("SILENT_EDGE_DASHBOARD_PASSWORD", "")
     if host not in {"127.0.0.1", "localhost", "::1"} and not (username and password):
@@ -223,6 +228,9 @@ def main() -> None:
     original_do_get = Handler.do_GET
 
     def authenticated_get(handler: Handler) -> None:
+        if handler.path == "/healthz":
+            original_do_get(handler)
+            return
         if username and password and not authorization_matches(
             handler.headers.get("Authorization"), username, password
         ):

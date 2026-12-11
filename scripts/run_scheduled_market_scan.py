@@ -114,7 +114,7 @@ def main() -> int:
                 }
                 for item in results:
                     report["markets"][item["symbol"]] = item
-            except Exception as exc:  # provider failures must be visible in the report
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:  # provider failures must be visible
                 message = f"{name}: {type(exc).__name__}: {exc}"
                 errors.append(message)
                 report["providers"][name] = {

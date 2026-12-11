@@ -9,13 +9,12 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from datetime import UTC, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 from silent_edge_ai.archive import import_ohlcvt_csv
 from silent_edge_ai.archive_manager import combine_archive_reports
 from silent_edge_ai.backtest import BacktestConfig
-from silent_edge_ai.dashboard_html import export_experiment_dashboard
 from silent_edge_ai.experiment_registry import ExperimentRegistry
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.research_workflow import run_archive_experiment_workflow
@@ -39,7 +38,7 @@ def _verify_4h_aggregation(hourly, four_hourly) -> int:
         ]
         if any(item is None for item in group):
             raise ValueError("4h candle has no complete four-candle 1h source group")
-        first, second, third, fourth = group
+        first, _, _, fourth = group
         expected = (
             first.open,
             max(item.high for item in group),

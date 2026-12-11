@@ -51,7 +51,7 @@ class SiftingIOLiveAnalyzer:
         rest_client: SiftingIOClient | None = None,
         stream_client: SiftingIOLiveClient | None = None,
         symbols: tuple[str, ...] = SYMBOLS,
-        history_limit: int = 1000,
+        history_limit: int = 2000,
         status_callback: Callable[[str], None] | None = None,
     ) -> None:
         if not 200 <= history_limit <= 2000:

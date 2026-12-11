@@ -1,0 +1,35 @@
+name: BiQuote free FX and metals live smoke test
+
+on:
+  push:
+    branches: [foundation]
+    paths:
+      - "src/silent_edge_ai/biquote_market_data.py"
+      - "scripts/smoke_biquote_market_data.py"
+      - "tests/test_biquote_market_data.py"
+      - ".github/workflows/biquote-live-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  biquote-public-feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install project and test tools
+        run: python -m pip install -e ".[dev]"
+      - name: Run focused BiQuote adapter tests
+        run: |
+          python -m pytest tests/test_biquote_market_data.py -q
+          python -m ruff check src/silent_edge_ai/biquote_market_data.py scripts/smoke_biquote_market_data.py tests/test_biquote_market_data.py
+      - name: Verify live FX and metals quotes and candles
+        run: python scripts/smoke_biquote_market_data.py

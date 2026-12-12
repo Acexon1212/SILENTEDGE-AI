@@ -15,7 +15,6 @@ from silent_edge_ai.signals import SIGNAL_CONFIGS, EvidenceGroup, SignalAction
 from silent_edge_ai.structure import (
     FairValueGap,
     StructureAnalysis,
-    StructureEvent,
     SwingPoint,
 )
 

@@ -32,11 +32,12 @@ def test_subscription_rejects_unknown_or_duplicate_symbols():
 def test_parser_normalizes_trade_to_canonical_symbol_and_utc():
     payload = {
         "arg": {"channel": "trades", "instId": "BTC-USDT"},
-        "data": [{"tradeId": "12345", "px": "90123.5", "sz": "0.002", "ts": "1796983200123"}],
+        "data": [{"tradeId": "12345", "px": "90123.5", "sz": "0.002", "side": "buy", "ts": "1796983200123"}],
     }
     tick = parse_okx_trade_message(json.dumps(payload))[0]
     assert tick.symbol == "BTC/USDT"
     assert tick.trade_id == "12345"
+    assert tick.aggressor_side == "buy"
     assert tick.price == 90123.5
     assert tick.quantity == 0.002
     assert tick.timestamp.tzinfo == UTC

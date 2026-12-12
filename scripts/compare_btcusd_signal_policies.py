@@ -212,20 +212,21 @@ def _trade_context_diagnostics(trades, candles, analysis_cache) -> dict:
             "analysis_context_available": analysis is not None,
         })
 
+    def median_for(rows, field):
+        values = [item[field] for item in rows if item[field] is not None]
+        return median(values) if values else None
+
     by_direction = {}
     for label in ("BUY", "SELL"):
         side = [item for item in details if item["direction"] == label]
-        def med(field):
-            values = [item[field] for item in side if item[field] is not None]
-            return median(values) if values else None
         by_direction[label] = {
             "trades": len(side),
             "trades_with_analysis_context": sum(item["analysis_context_available"] for item in side),
-            "median_stop_distance_atr": med("stop_distance_atr"),
-            "median_mfe_r": med("maximum_favourable_excursion_r"),
-            "median_mae_r": med("maximum_adverse_excursion_r"),
-            "median_bars_held": med("bars_held"),
-            "median_costs_r": med("costs_r_multiple"),
+            "median_stop_distance_atr": median_for(side, "stop_distance_atr"),
+            "median_mfe_r": median_for(side, "maximum_favourable_excursion_r"),
+            "median_mae_r": median_for(side, "maximum_adverse_excursion_r"),
+            "median_bars_held": median_for(side, "bars_held"),
+            "median_costs_r": median_for(side, "costs_r_multiple"),
         }
     return {
         "method": (

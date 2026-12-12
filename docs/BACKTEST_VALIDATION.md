@@ -46,8 +46,9 @@ parameter selection and external data joins still require review.
   from a single OHLC candle.
 - Use `chronological_holdout_split` to reserve a final chronological test
   block, with an optional embargo, before strategy selection. The helper is
-  implemented; the current BTC comparison has not yet designated a permanent
-  untouched holdout.
+  implemented; the BTC comparison now reserves the final 30 days by default,
+  separated by a one-day embargo, and excludes that data from all variant
+  scoring and CSCV selection.
 - Use `probability_of_backtest_overfitting` on aligned strategy return series
   to estimate CSCV selection bias. This diagnostic is implemented and tested,
   but it has not yet been applied to the current strategy comparison. Deflated
@@ -86,7 +87,7 @@ splits. The comparison script now reports this diagnostic across its policy
 variants and breakeven challengers using independent daily-fold net returns.
 
 The current comparison must still finish before its PBO values can be reviewed.
-The helper does not retroactively turn prior experiments into an untouched
-holdout, and the PBO estimate is only as meaningful as the return series and
+The newly reserved holdout is not used by this comparison and has not yet been
+evaluated. The PBO estimate is only as meaningful as the return series and
 experiment history supplied to it. A Deflated Sharpe Ratio implementation is
 not included yet.

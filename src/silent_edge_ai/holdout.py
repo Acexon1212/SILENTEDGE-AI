@@ -38,7 +38,10 @@ def _gap_summary(candles, interval: timedelta) -> tuple[int, int]:
     gaps = 0
     missing = 0
     for previous, current in pairwise(candles):
-        steps = int((current.timestamp - previous.timestamp) / interval)
+        delta = current.timestamp - previous.timestamp
+        if delta.total_seconds() % interval.total_seconds():
+            raise ValueError("candle spacing is not aligned to its timeframe")
+        steps = int(delta / interval)
         if steps > 1:
             gaps += 1
             missing += steps - 1

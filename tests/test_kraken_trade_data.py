@@ -7,6 +7,7 @@ from silent_edge_ai.kraken_trade_data import (
     KrakenTradeDataError,
     kraken_trade_subscription,
     parse_kraken_trade_message,
+    KrakenPublicTradesClient,
 )
 
 
@@ -71,3 +72,17 @@ def test_parser_rejects_invalid_trade_and_subscription_error():
         parse_kraken_trade_message(
             '{"success":false,"error":"Invalid subscription"}'
         )
+
+
+def test_kraken_profile_reports_kraken_trade_provenance():
+    client = KrakenPublicTradesClient()
+    tick = parse_kraken_trade_message(json.dumps({
+        "channel": "trade", "type": "update", "data": [{
+            "symbol": "BTC/USD", "side": "buy", "price": 90000,
+            "qty": 0.01, "trade_id": 123,
+            "timestamp": "2026-12-12T10:15:30Z",
+        }],
+    }))[0]
+    assert client.volume_profile.add(tick)
+    profile = client.volume_profile.snapshot("BTC/USD")
+    assert profile["source"] == "KRAKEN_PUBLIC_TRADES"

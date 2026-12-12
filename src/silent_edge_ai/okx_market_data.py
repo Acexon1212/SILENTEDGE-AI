@@ -15,6 +15,7 @@ from typing import Any
 from websockets.exceptions import WebSocketException
 
 from silent_edge_ai.live_market import CandleUpdate, LiveCandleAggregator, TradeTick
+from silent_edge_ai.volume_profile import TradeVolumeProfile
 
 OKX_PUBLIC_WS_URL = "wss://ws.okx.com:8443/ws/v5/public"
 
@@ -87,8 +88,12 @@ def parse_okx_trade_message(message: str | bytes) -> list[TradeTick]:
             price = float(row["px"])
             quantity = float(row["sz"])
             trade_id = str(row["tradeId"])
+            side = row.get("side")
+            aggressor_side = side if side in ("buy", "sell") else None
             timestamp = datetime.fromtimestamp(timestamp_ms / 1000, tz=UTC)
-            ticks.append(TradeTick(symbol, timestamp, price, quantity, trade_id))
+            ticks.append(
+                TradeTick(symbol, timestamp, price, quantity, trade_id, aggressor_side)
+            )
         except (KeyError, TypeError, ValueError, OverflowError) as exc:
             raise OKXMarketDataError("Invalid OKX trade row") from exc
     return ticks
@@ -115,6 +120,17 @@ class OKXPublicTradesClient:
         self._sleep = sleep
         self._status_callback = status_callback
         self.latest_ticks: dict[str, TradeTick] = {}
+        self.volume_profile = TradeVolumeProfile()
+
+    def volume_profile_snapshot(self, symbol: str) -> dict[str, Any]:
+        """Return bounded trade-derived profile variants for dashboard display."""
+        from datetime import datetime, UTC
+        today = datetime.now(UTC).date()
+        return {
+            "stream_window": self.volume_profile.snapshot(symbol),
+            "utc_session": self.volume_profile.snapshot(symbol, session_date=today),
+            "recent_trades": self.volume_profile.snapshot(symbol, limit=2_000),
+        }
 
     async def stream_ticks(
         self, symbols: tuple[str, ...] = ("BTC/USDT",)
@@ -164,6 +180,7 @@ class OKXPublicTradesClient:
                             continue
                         for tick in parse_okx_trade_message(raw_message):
                             self.latest_ticks[tick.symbol] = tick
+                            self.volume_profile.add(tick)
                             yield tick
             except asyncio.CancelledError:
                 raise

@@ -32,7 +32,7 @@ on:
         default: 30
         type: number
       holdout_days:
-        description: "Final holdout days to reserve (never evaluated)"
+        description: "Trailing historical days to quarantine; previously exposed, not a pristine holdout"
         required: true
         default: 30
         type: number

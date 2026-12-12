@@ -358,8 +358,10 @@ class DashboardState:
             elif stale_quote:
                 health_status = "STALE_QUOTE"
                 health_reasons = [
-                    f"Latest {provider} market quote/candle is stale "
-                    f"({tick['age_seconds']:.0f}s old)."
+                    (
+                        f"Latest {provider} market quote/candle is stale "
+                        f"({tick['age_seconds']:.0f}s old)."
+                    )
                 ]
             elif stale_timeframes:
                 health_status = "STALE"

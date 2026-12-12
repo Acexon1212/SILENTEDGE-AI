@@ -213,48 +213,58 @@ def main() -> None:
             setups = candidate_streams.get(candidate, ())
             for balance in (10.0, 50.0):
                 for cost_name, (spread, slippage, commission) in cost_scenarios.items():
-                    config = BacktestConfig(
-                        initial_equity=balance,
-                        risk_fraction=0.01,
-                        spread_price=spread,
-                        slippage_fraction=slippage,
-                        commission_fraction_per_side=commission,
-                        daily_drawdown_limit=0.02,
-                        spot_only_cash=True,
-                    )
-                    simulation = run_backtest(partition.testing, setups, config)
-                    results.append({
-                        "candidate": candidate,
-                        "fold": partition.fold_number,
-                        "test_start_utc": partition.testing[0].timestamp.isoformat(),
-                        "test_end_utc": partition.testing[-1].timestamp.isoformat(),
-                        "starting_balance_usd": balance,
-                        "cost_scenario": cost_name,
-                        "cost_assumptions": {
-                            "spread_usd": spread,
-                            "slippage_bps": slippage * 10_000,
-                            "commission_bps_per_side": commission * 10_000,
-                            "note": "Illustrative stress assumptions, not verified Bitfinex quotes.",
-                        },
-                        **_fold_metrics(setups, simulation),
-                    })
+                    for execution_mode, spot_only_cash in (
+                        ("LONG_ONLY_CASH_CAPPED_SPOT", True),
+                        ("SHORT_ENABLED_UNCAPPED_RESEARCH_PROXY", False),
+                    ):
+                        config = BacktestConfig(
+                            initial_equity=balance,
+                            risk_fraction=0.01,
+                            spread_price=spread,
+                            slippage_fraction=slippage,
+                            commission_fraction_per_side=commission,
+                            daily_drawdown_limit=0.02,
+                            spot_only_cash=spot_only_cash,
+                        )
+                        simulation = run_backtest(partition.testing, setups, config)
+                        results.append({
+                            "candidate": candidate,
+                            "execution_mode": execution_mode,
+                            "fold": partition.fold_number,
+                            "test_start_utc": partition.testing[0].timestamp.isoformat(),
+                            "test_end_utc": partition.testing[-1].timestamp.isoformat(),
+                            "starting_balance_usd": balance,
+                            "cost_scenario": cost_name,
+                            "cost_assumptions": {
+                                "spread_usd": spread,
+                                "slippage_bps": slippage * 10_000,
+                                "commission_bps_per_side": commission * 10_000,
+                                "note": "Illustrative stress assumptions, not verified Bitfinex quotes.",
+                            },
+                            **_fold_metrics(setups, simulation),
+                        })
 
     summary = {}
     for candidate in CANDIDATES:
-        for balance in (10.0, 50.0):
-            for cost_name in cost_scenarios:
-                rows = [
-                    row for row in results
-                    if row["candidate"] == candidate
-                    and row["starting_balance_usd"] == balance
-                    and row["cost_scenario"] == cost_name
-                ]
+        for execution_mode in (
+            "LONG_ONLY_CASH_CAPPED_SPOT",
+            "SHORT_ENABLED_UNCAPPED_RESEARCH_PROXY",
+        ):
+            for balance in (10.0, 50.0):
+                for cost_name in cost_scenarios:
+                    rows = [
+                        row for row in results
+                        if row["candidate"] == candidate
+                        and row["execution_mode"] == execution_mode
+                        and row["starting_balance_usd"] == balance
+                        and row["cost_scenario"] == cost_name
+                    ]
                 trades = sum(row["executed_trades"] for row in rows)
                 wins = sum(row["wins"] for row in rows)
                 losses = sum(row["losses"] for row in rows)
                 gross_profit = sum(row["gross_profit_usd"] for row in rows)
                 gross_loss = sum(row["gross_loss_usd"] for row in rows)
-                summary[f"{candidate}|{balance:g}|{cost_name}"] = {
+                    summary[f"{candidate}|{execution_mode}|{balance:g}|{cost_name}"] = {
                     "folds": len(rows),
                     "setups": sum(row["setups"] for row in rows),
                     "buy_setups": sum(row["buy_setups"] for row in rows),
@@ -294,7 +304,10 @@ def main() -> None:
         },
         "reserved_final_holdout": reservation,
         "candidate_strategies": list(CANDIDATES),
-        "execution_mode": "LONG_ONLY_CASH_CAPPED_SPOT",
+        "execution_modes": [
+            "LONG_ONLY_CASH_CAPPED_SPOT",
+            "SHORT_ENABLED_UNCAPPED_RESEARCH_PROXY",
+        ],
         "risk_fraction": 0.01,
         "daily_drawdown_limit": 0.02,
         "analysis_cache_decisions": len(analysis_cache),
@@ -315,7 +328,7 @@ def main() -> None:
             "Each daily fold resets to the selected balance; aggregate P&L sums independent folds and is not a compounded account curve.",
             "Venue minimum order size, quantity increments, actual account fees and live spread are not modeled.",
             "The conservative cost scenario is illustrative, not a verified Bitfinex quote.",
-            "Short candidates are counted but not executed in long-only spot mode.",
+            "The short-enabled proxy permits both directions and does not model margin limits, borrow availability, funding, liquidation, or venue-specific derivatives execution; it is diagnostic only and cannot establish tradable short performance.",
             "Strategy candidates are hypotheses; the 30-day window is not sufficient proof of profitability.",
             "The final historical block and preceding embargo are excluded from this run; the block was exposed by an earlier experiment and is not a pristine final holdout.",
         ],

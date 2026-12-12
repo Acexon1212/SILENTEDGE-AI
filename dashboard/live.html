@@ -49,6 +49,13 @@ footer{padding:14px 2px;color:var(--muted);font-size:10px;display:flex;justify-c
 .vp-level{background:var(--panel2);padding:8px;border-radius:5px;font-size:10px}
 .vp-level strong{display:block;font-size:13px;margin-top:3px;font-variant-numeric:tabular-nums}
 .vp-note{padding:0 12px 12px;color:var(--muted);font-size:10px;line-height:1.5}
+.dmi-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:9px 12px}
+.dmi-stat{background:var(--panel2);padding:9px;border-radius:6px;min-width:0}
+.dmi-stat b{display:block;font-size:14px;margin-top:3px;font-variant-numeric:tabular-nums}
+.dmi-meter{height:7px;background:#1b2938;border-radius:5px;overflow:hidden;margin-top:7px;display:flex}
+.dmi-meter span{height:100%}.dmi-positive{background:#35c99a}.dmi-negative{background:#f07883}
+.dmi-note{padding:0 12px 12px;color:var(--muted);font-size:10px;line-height:1.5}
+
 @media(max-width:1100px){.layout{grid-template-columns:1fr}.chart{height:360px}.markets{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:650px){main{padding:8px}.markets{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.market{padding:9px}.price{font-size:17px}.chart{height:320px}.vp-body{grid-template-columns:1fr}.vp-rows{max-height:260px;overflow:auto}.vp-levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.twocol{grid-template-columns:1fr}.srgrid{grid-template-columns:1fr}.provider-grid{grid-template-columns:1fr}.intel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.headright .pill:nth-child(2){display:none}}
 
@@ -71,6 +78,9 @@ footer{padding:14px 2px;color:var(--muted);font-size:10px;display:flex;justify-c
 <div class="vp-summary" id="vpSummary"><div class="empty">Waiting for volume data…</div></div>
 <div class="vp-body"><div class="vp-rows" id="vpRows"></div><div class="vp-levels" id="vpNodes"></div></div>
 <div class="vp-note" id="vpNote">Volume is allocated across each candle's high-low range. This is an estimate, not true trade-by-price volume. Up/down is inferred from candle direction.</div>
+<div class="panelhead"><span class="paneltitle">DIRECTIONAL MOVEMENT / ADX + DMI</span><span class="tiny" id="dmiTimeframe">14 · SELECTED TIMEFRAME</span></div>
+<div class="dmi-summary" id="dmiSummary"><div class="empty">Waiting for sufficient candles…</div></div>
+<div class="dmi-note" id="dmiNote">ADX measures trend strength, not direction. +DI and -DI show directional movement. Context only; this panel does not generate or alter signals.</div>
 <div class="panelhead"><span class="paneltitle">SUPPORT &amp; RESISTANCE / CONFIRMED SWINGS</span><span class="tiny" id="srReference">CLOSED-CANDLE LEVELS</span></div><div class="srgrid" id="supportResistance"></div><div class="srmeta" id="srStatus">SWEPT/BROKEN LEVELS —</div><div class="srmeta">Candidate levels are derived from confirmed swing pivots. Swept and structurally broken pivots are kept separate; these are reference levels, not trade instructions.</div>
 </section>
 <section class="panel"><div class="panelhead"><span class="paneltitle">SIGNAL ENGINE / CURRENT ANALYSIS</span><span class="tag" id="strength">PENDING</span></div>
@@ -100,6 +110,42 @@ function renderMarkets(data){$('markets').innerHTML='';symbols.forEach(s=>{const
 function renderProviderHealth(data){const providers=data?.provider_health||{};const names=['Kraken','OKX','SiftingIO'];$('providerHealth').innerHTML=names.map(name=>{const p=providers[name]||{},state=p.status||'UNKNOWN',color=state==='CONNECTED'?'good':state==='DEGRADED'?'bad':'tag';return '<div class="provider-card"><div class="provider-name">'+name+'</div><div class="provider-state '+color+'">'+state+'</div><div class="provider-detail">'+escapeHtml(p.message||'No provider event received')+'</div><div class="provider-detail">Last success: '+escapeHtml(time(p.last_success_at))+'</div><div class="provider-detail">Last error: '+escapeHtml(p.last_error||'None recorded')+'</div></div>'}).join('')}
 function renderIndicators(a){const x=a?.timeframes?.[tf];const rows=[['EMA 20',x?.ema20],['EMA 50',x?.ema50],['EMA 200',x?.ema200],['RSI',x?.rsi]];$('indicators').innerHTML=rows.map(([k,v])=>'<div class="stat"><div class="statlabel">'+k+'</div><div class="statvalue">'+fmt(v,4)+'</div></div>').join('')}
 let vpMode='visible';
+
+function calculateDmi(bars,period=14){
+ if(!Array.isArray(bars)||bars.length<period*2+1)return null;
+ const tr=[],plus=[],minus=[];
+ for(let i=1;i<bars.length;i++){
+  const h=Number(bars[i].high),l=Number(bars[i].low),ph=Number(bars[i-1].high),pl=Number(bars[i-1].low),pc=Number(bars[i-1].close);
+  if(![h,l,ph,pl,pc].every(Number.isFinite))return null;
+  const up=h-ph,down=pl-l;
+  tr.push(Math.max(h-l,Math.abs(h-pc),Math.abs(l-pc)));
+  plus.push(up>down&&up>0?up:0);
+  minus.push(down>up&&down>0?down:0);
+ }
+ let smTr=tr.slice(0,period).reduce((a,b)=>a+b,0);
+ let smPlus=plus.slice(0,period).reduce((a,b)=>a+b,0);
+ let smMinus=minus.slice(0,period).reduce((a,b)=>a+b,0);
+ const dx=[];
+ const getDi=()=>{if(smTr<=0)return {p:0,m:0,dx:0};const p=100*smPlus/smTr,m=100*smMinus/smTr,den=p+m;return {p,m,dx:den?100*Math.abs(p-m)/den:0}};
+ dx.push(getDi());
+ for(let i=period;i<tr.length;i++){
+  smTr=smTr-smTr/period+tr[i];smPlus=smPlus-smPlus/period+plus[i];smMinus=smMinus-smMinus/period+minus[i];dx.push(getDi());
+ }
+ if(dx.length<period)return null;
+ let adx=dx.slice(0,period).reduce((a,v)=>a+v.dx,0)/period;
+ for(let i=period;i<dx.length;i++)adx=(adx*(period-1)+dx[i].dx)/period;
+ const latest=dx[dx.length-1];
+ return {adx,plus:latest.p,minus:latest.m};
+}
+function renderDmi(a){
+ const bars=a?.timeframes?.[tf]?.candles||[],v=calculateDmi(bars,14);
+ setText('dmiTimeframe','14 · '+tf.toUpperCase());
+ if(!v){$('dmiSummary').innerHTML='<div class="empty">Insufficient valid closed-candle history for ADX/DMI.</div>';setText('dmiNote','ADX(14) requires adequate OHLC history. No values are fabricated during warm-up or invalid data.');return}
+ const total=v.plus+v.minus||1,up=100*v.plus/total,down=100*v.minus/total;
+ const state=v.adx>=25?'TREND STRENGTH ELEVATED':v.adx>=20?'TREND STRENGTH MODERATE':'WEAK / RANGE-LIKE';
+ $('dmiSummary').innerHTML='<div class="dmi-stat"><span class="statlabel">ADX 14</span><b>'+fmt(v.adx,2)+'</b><span class="tiny">'+state+'</span></div><div class="dmi-stat"><span class="statlabel">+DI 14</span><b style="color:#35c99a">'+fmt(v.plus,2)+'</b><div class="dmi-meter"><span class="dmi-positive" style="width:'+up+'%"></span></div></div><div class="dmi-stat"><span class="statlabel">−DI 14</span><b style="color:#f07883">'+fmt(v.minus,2)+'</b><div class="dmi-meter"><span class="dmi-negative" style="width:'+down+'%"></span></div></div>';
+ setText('dmiNote','ADX is non-directional trend strength; +DI '+(v.plus>v.minus?'leads':'does not lead')+' −DI. Thresholds are descriptive conventions, not trade rules. Calculated from closed OHLC candles using Wilder smoothing. Context only; no signal policy changes.');
+}
 function renderVolumeProfile(a){
  const bars=a?.timeframes?.[tf]?.candles||[];
  const selectedBars=vpMode==='session'?(()=>{const last=bars[bars.length-1],stamp=last?.timestamp??last?.time??last?.open_time;if(!stamp)return bars.slice(-90);const d=new Date(typeof stamp==='number'?(stamp<1e12?stamp*1000:stamp):stamp);const day=d.toISOString().slice(0,10);return bars.filter(b=>{const v=b.timestamp??b.time??b.open_time;return new Date(typeof v==='number'?(v<1e12?v*1000:v):v).toISOString().slice(0,10)===day})})():vpMode==='anchored'?bars.slice(-200):bars.slice(-90);
@@ -181,7 +227,7 @@ setText('tradeStatus',approved?'QUALIFIED '+s.action:'NO QUALIFIED SETUP');
 values.forEach(([id,value])=>setText(id,approved&&value!==null&&value!==undefined&&Number.isFinite(Number(value))?fmt(value,selected.includes('JPY')?3:selected.includes('XAU')||selected.includes('XAG')?2:5):'—'));
 setText('tradeHint',approved?'Levels are proposed research levels from the signal engine, not orders or guaranteed fills. Confirm spread, execution costs and risk before any independent decision.':'No qualified BUY/SELL signal. Entry, SL and TP levels remain hidden until the signal engine approves a setup.');
 }
-function renderSelected(data){if(!data)return;const market=data.markets?.[selected]||{},a=market.analysis,t=market.tick;setText('chartTitle',selected+' · '+tf.toUpperCase()+' CLOSED CANDLES');setText('chartSub',a?'Analysis refreshed '+time(a.analysis_time):'Waiting for initial analysis');setText('lastClose','CLOSED AT (LOCAL) '+(a?time(a.timeframes[tf]?.closed_at):'—'));setText('quoteLine',t?(t.source==='Last closed 5m candle'?'LAST CLOSED 5M ':'LIVE QUOTE ')+fmt(t.price,selected.includes('JPY')?3:5)+' · '+Math.round(t.age_seconds)+'s old':'LIVE QUOTE —');renderIndicators(a);renderVolumeProfile(a);drawChart(a,t);const s=a?.signal;setText('action',s?.action||'WAIT');$('action').className='action '+(s?.action==='BUY'?'buy':s?.action==='SELL'?'sell':'wait');setText('strength',a?.health?.status==='PROVIDER_DEGRADED'?'PROVIDER DEGRADED':a?.health?.status==='STALE_QUOTE'?'QUOTE STALE':a?.health?.status==='STALE'?'DATA STALE':a?.health?.status==='MARKET_CLOSED'?'MARKET CLOSED':a?.health?.status==='UNKNOWN'?'HEALTH UNKNOWN':s?.strength||'PENDING');setText('coverage',s?s.coverage+'%':'—%');setText('buyScore',s?.buy_score??'—');setText('sellScore',s?.sell_score??'—');$('buyBar').style.width=(s?.buy_score||0)+'%';$('sellBar').style.width=(s?.sell_score||0)+'%';renderVotes(a);renderIntelligence(a);renderTradePlan(s);renderSupportResistance(a,tf);$('reasons').innerHTML=(s?.reasons||['Analysis is pending.']).map(x=>'<div class="reason">'+x.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</div>').join('');setText('structureTitle','MARKET STRUCTURE / '+tf.toUpperCase());renderStructure(a,tf);renderPatterns(a,tf);renderFvgs(a);
+function renderSelected(data){if(!data)return;const market=data.markets?.[selected]||{},a=market.analysis,t=market.tick;setText('chartTitle',selected+' · '+tf.toUpperCase()+' CLOSED CANDLES');setText('chartSub',a?'Analysis refreshed '+time(a.analysis_time):'Waiting for initial analysis');setText('lastClose','CLOSED AT (LOCAL) '+(a?time(a.timeframes[tf]?.closed_at):'—'));setText('quoteLine',t?(t.source==='Last closed 5m candle'?'LAST CLOSED 5M ':'LIVE QUOTE ')+fmt(t.price,selected.includes('JPY')?3:5)+' · '+Math.round(t.age_seconds)+'s old':'LIVE QUOTE —');renderIndicators(a);renderVolumeProfile(a);renderDmi(a);drawChart(a,t);const s=a?.signal;setText('action',s?.action||'WAIT');$('action').className='action '+(s?.action==='BUY'?'buy':s?.action==='SELL'?'sell':'wait');setText('strength',a?.health?.status==='PROVIDER_DEGRADED'?'PROVIDER DEGRADED':a?.health?.status==='STALE_QUOTE'?'QUOTE STALE':a?.health?.status==='STALE'?'DATA STALE':a?.health?.status==='MARKET_CLOSED'?'MARKET CLOSED':a?.health?.status==='UNKNOWN'?'HEALTH UNKNOWN':s?.strength||'PENDING');setText('coverage',s?s.coverage+'%':'—%');setText('buyScore',s?.buy_score??'—');setText('sellScore',s?.sell_score??'—');$('buyBar').style.width=(s?.buy_score||0)+'%';$('sellBar').style.width=(s?.sell_score||0)+'%';renderVotes(a);renderIntelligence(a);renderTradePlan(s);renderSupportResistance(a,tf);$('reasons').innerHTML=(s?.reasons||['Analysis is pending.']).map(x=>'<div class="reason">'+x.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</div>').join('');setText('structureTitle','MARKET STRUCTURE / '+tf.toUpperCase());renderStructure(a,tf);renderPatterns(a,tf);renderFvgs(a);
 const tfs=['4h','1h','15m','5m'];$('tfTable').innerHTML=tfs.map(k=>{const x=a?.timeframes?.[k],levels=a?.structures?.[k]?.support_resistance;return '<tr><td>'+k.toUpperCase()+'</td><td>'+time(x?.closed_at)+'</td><td>'+ageText(x?.close_age_seconds)+'</td><td>'+escapeHtml(x?.freshness||'—')+'</td><td>'+fmt(x?.close,5)+'</td><td>'+fmt(levels?.support?.[0]?.price,5)+'</td><td>'+fmt(levels?.resistance?.[0]?.price,5)+'</td><td>'+fmt(x?.ema20,5)+'</td><td>'+fmt(x?.ema50,5)+'</td><td>'+fmt(x?.ema200,5)+'</td><td>'+fmt(x?.rsi,2)+'</td><td>'+((x?.direction===1)?'BULLISH':x?.direction===-1?'BEARISH':x?.direction===0?'MIXED':'—')+'</td><td>'+(x?.count??'—')+'</td></tr>'}).join('');}
 async function poll(){try{const r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();latest=d;const ok=d.status==='CONNECTED';$('dot').className='dot '+(ok?'ok':d.status==='DEGRADED'?'bad':'');setText('connection',d.status);setText('feedStatus',d.status_message||'');setText('serverTime','Server time: '+time(d.server_time));setText('disclaimer',d.disclaimer||'');renderMarkets(d);renderProviderHealth(d);renderSelected(d); }catch(e){$('dot').className='dot bad';setText('connection','API OFFLINE');setText('feedStatus','Dashboard API unavailable: '+e.message)}}
 $('vpModes').addEventListener('click',e=>{const b=e.target.closest('button[data-vp]');if(!b)return;vpMode=b.dataset.vp;document.querySelectorAll('#vpModes button').forEach(x=>x.classList.toggle('active',x===b));if(latest)renderVolumeProfile(latest.markets?.[selected]?.analysis)});

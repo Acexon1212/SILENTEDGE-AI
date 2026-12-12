@@ -25,6 +25,7 @@ class TradeTick:
     price: float
     quantity: float
     trade_id: str | None = None
+    aggressor_side: str | None = None
 
     def __post_init__(self) -> None:
         if not self.symbol or self.symbol.strip() != self.symbol:
@@ -35,6 +36,8 @@ class TradeTick:
             raise ValueError("price must be finite and positive")
         if not isfinite(self.quantity) or self.quantity < 0:
             raise ValueError("quantity must be finite and non-negative")
+        if self.aggressor_side not in (None, "buy", "sell"):
+            raise ValueError("aggressor_side must be buy, sell, or None")
 
     @property
     def utc_timestamp(self) -> datetime:

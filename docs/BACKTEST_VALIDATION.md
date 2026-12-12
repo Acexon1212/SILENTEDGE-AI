@@ -44,10 +44,14 @@ parameter selection and external data joins still require review.
 - Add a lower-timeframe execution mode for reconstructing more of the price
   path where suitable granular data is available. Do not infer intrabar order
   from a single OHLC candle.
-- Keep a final chronological test period untouched during strategy selection.
-- Track the number of strategy variants tried and apply multiple-testing
-  controls such as Probability of Backtest Overfitting or Deflated Sharpe Ratio
-  before interpreting a selected result.
+- Use `chronological_holdout_split` to reserve a final chronological test
+  block, with an optional embargo, before strategy selection. The helper is
+  implemented; the current BTC comparison has not yet designated a permanent
+  untouched holdout.
+- Use `probability_of_backtest_overfitting` on aligned strategy return series
+  to estimate CSCV selection bias. This diagnostic is implemented and tested,
+  but it has not yet been applied to the current strategy comparison. Deflated
+  Sharpe Ratio and a full record of all tried variants remain future work.
 - Use venue-specific spread, fee, funding and slippage evidence where available.
   Placeholder stress costs must remain labelled illustrative.
 
@@ -69,3 +73,18 @@ mode has not yet been used for performance claims. It must be supplied and
 validated before selecting `execution_timeframe="1m"`. If the 1-minute
 coverage does not span a fold, the evaluator fails rather than silently
 falling back to 5-minute candles.
+
+
+## Holdout and strategy-selection diagnostics
+
+The validation module provides a chronological final-holdout splitter with an
+optional embargo interval and a combinatorially symmetric cross-validation
+(CSCV) Probability of Backtest Overfitting diagnostic. CSCV requires aligned
+return series for every strategy and evaluates whether the strategy selected
+in-sample tends to rank below the median out of sample across combinatorial
+splits.
+
+Neither helper has yet been applied to the existing BTC comparison. They do
+not retroactively turn prior experiments into an untouched holdout, and the
+PBO estimate is only as meaningful as the return series and experiment history
+supplied to it. A Deflated Sharpe Ratio implementation is not included yet.

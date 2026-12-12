@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from silent_edge_ai.archive import import_ohlcvt_csv
@@ -16,6 +17,7 @@ from silent_edge_ai.archive_manager import HistoricalDataset, combine_archive_re
 from silent_edge_ai.backtest import BacktestConfig
 from silent_edge_ai.dashboard_html import export_experiment_dashboard
 from silent_edge_ai.experiment_registry import ExperimentRegistry, StoredExperiment
+from silent_edge_ai.holdout import partition_final_holdout
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.signals import SignalConfig
 from silent_edge_ai.strategy_experiments import (
@@ -34,6 +36,7 @@ class ResearchWorkflowResult:
     report: StrategyExperimentReport
     stored_experiment: StoredExperiment
     dashboard_path: Path | None
+    holdout_manifest: Mapping[str, object]
 
 
 def run_archive_experiment_workflow(
@@ -46,6 +49,7 @@ def run_archive_experiment_workflow(
     initial_train_size: int,
     test_size: int,
     registry: ExperimentRegistry,
+    final_holdout_start: datetime,
     dashboard_path: str | Path | None = None,
     dashboard_limit: int = 50,
     minimum_trades_for_sample_review: int = 30,
@@ -55,8 +59,10 @@ def run_archive_experiment_workflow(
 
     Supply one or more CSV paths for each required timeframe. Every CSV is
     validated independently; reports are then assembled chronologically.
-    BacktestConfig is mandatory so execution costs are explicit. A dashboard
-    is exported only when dashboard_path is supplied.
+    BacktestConfig is mandatory so execution costs are explicit. The required
+    final_holdout_start partitions a sealed final block out before experiments;
+    only development candles reach walk-forward evaluation and the registry.
+    A dashboard is exported only when dashboard_path is supplied.
     """
     if set(archive_files_by_timeframe) != set(REQUIRED_TIMEFRAMES):
         raise ValueError(
@@ -83,8 +89,12 @@ def run_archive_experiment_workflow(
         )
         datasets[timeframe] = combine_archive_reports(reports)
 
-    report = run_strategy_experiments(
+    development_datasets, holdout_manifest = partition_final_holdout(
         datasets,
+        holdout_start=final_holdout_start,
+    )
+    report = run_strategy_experiments(
+        development_datasets,
         category=category,
         backtest_config=backtest_config,
         variants=variants,
@@ -95,9 +105,10 @@ def run_archive_experiment_workflow(
     )
     stored = registry.save(
         report,
-        datasets_by_timeframe=datasets,
+        datasets_by_timeframe=development_datasets,
         category=category,
         backtest_config=backtest_config,
+        holdout_manifest=holdout_manifest,
     )
     exported_path = None
     if dashboard_path is not None:
@@ -108,8 +119,9 @@ def run_archive_experiment_workflow(
         )
 
     return ResearchWorkflowResult(
-        datasets_by_timeframe=dict(datasets),
+        datasets_by_timeframe=dict(development_datasets),
         report=report,
         stored_experiment=stored,
         dashboard_path=exported_path,
+        holdout_manifest=holdout_manifest,
     )

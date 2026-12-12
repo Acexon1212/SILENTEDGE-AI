@@ -426,6 +426,43 @@ def main() -> None:
             max_history_candles=args.history_candles,
             analysis_cache=shared_analysis_cache,
         )
+        directional_variants = [
+            summarize_directional_variant(
+                item,
+                candles=datasets["5m"].candles,
+                analysis_cache=shared_analysis_cache,
+                include_trade_details=(
+                    scenario_name == "frictionless_reference"
+                    and item.name == "sm_optional_score_70_tp2_2r"
+                ),
+            )
+            for item in directional_report.variants
+        ]
+
+        # Exit-only challenger: identical signal rules, entries, stops, sizing,
+        # data folds and costs; only the protective stop changes after +1R.
+        # The trigger candle cannot also stop the trade at breakeven because
+        # OHLC does not reveal intrabar path; the moved stop starts next candle.
+        breakeven_config = replace(directional_config, breakeven_trigger_r=1.0)
+        breakeven_report = run_strategy_experiments(
+            datasets,
+            category=MarketCategory.CRYPTO,
+            backtest_config=breakeven_config,
+            variants=variants,
+            initial_train_size=count - test_candles,
+            test_size=CANDLES_PER_DAY,
+            minimum_trades_for_sample_review=30,
+            minimum_folds_for_sample_review=3,
+            max_history_candles=args.history_candles,
+            analysis_cache=shared_analysis_cache,
+        )
+        breakeven_variants = []
+        for item in breakeven_report.variants:
+            summary = summarize_directional_variant(item)
+            summary["name"] = f"{item.name}_breakeven_after_1r"
+            summary["exit_management"] = "Move stop to entry after +1R; effective next candle."
+            breakeven_variants.append(summary)
+
         directional_scenario_results.append({
             "scenario": scenario_name,
             "assumptions": {
@@ -434,18 +471,7 @@ def main() -> None:
                 "commission_fraction_per_side": commission,
                 "assumption_note": "Illustrative cost stress, not a verified Bitfinex quote.",
             },
-            "variants": [
-                summarize_directional_variant(
-                    item,
-                    candles=datasets["5m"].candles,
-                    analysis_cache=shared_analysis_cache,
-                    include_trade_details=(
-                        scenario_name == "frictionless_reference"
-                        and item.name == "sm_optional_score_70_tp2_2r"
-                    ),
-                )
-                for item in directional_report.variants
-            ],
+            "variants": directional_variants + breakeven_variants,
         })
 
     analyses = tuple(shared_analysis_cache.values())

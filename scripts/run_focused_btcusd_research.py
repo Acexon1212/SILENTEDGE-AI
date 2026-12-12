@@ -51,7 +51,7 @@ def reserve_development_datasets(
             raise ValueError(f"No development candles remain for {timeframe}")
         development[timeframe] = replace(dataset, candles=candles)
     reservation = {
-        "status": "RESERVED_UNTOUCHED_NOT_EVALUATED",
+        "status": "QUARANTINED_PREVIOUSLY_EXPOSED_NOT_USED_IN_THIS_RUN",
         "holdout_days": holdout_days,
         "holdout_candles": len(holdout_5m),
         "holdout_start_utc": holdout_5m[0].timestamp.isoformat(),
@@ -317,7 +317,7 @@ def main() -> None:
             "The conservative cost scenario is illustrative, not a verified Bitfinex quote.",
             "Short candidates are counted but not executed in long-only spot mode.",
             "Strategy candidates are hypotheses; the 30-day window is not sufficient proof of profitability.",
-            "The final holdout and preceding embargo are removed before analysis and must remain untouched until the candidate and analysis plan are frozen.",
+            "The final historical block and preceding embargo are excluded from this run; the block was exposed by an earlier experiment and is not a pristine final holdout.",
         ],
         "summary": summary,
         "fold_results": results,

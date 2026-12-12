@@ -9,6 +9,14 @@ on:
       - "src/silent_edge_ai/**"
       - "scripts/compare_btcusd_signal_policies.py"
       - "tests/**"
+  pull_request:
+    branches:
+      - foundation
+    paths:
+      - ".github/workflows/engine-revision-comparison.yml"
+      - "src/silent_edge_ai/**"
+      - "scripts/compare_btcusd_signal_policies.py"
+      - "tests/**"
 
 permissions:
   actions: read

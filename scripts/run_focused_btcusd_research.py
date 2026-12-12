@@ -14,7 +14,10 @@ from silent_edge_ai.backtest import BacktestConfig, BacktestSetup, run_backtest
 from silent_edge_ai.causal import build_causal_setup_groups
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES, analyze_market
-from silent_edge_ai.research_strategies import STRATEGIES, build_focused_setup_builder
+from silent_edge_ai.research_strategies import (
+    STRATEGIES, build_focused_setup_builder,
+    build_trend_pullback_experiment_builder,
+)
 from silent_edge_ai.signals import SignalAction
 from silent_edge_ai.validation import chronological_holdout_split, chronological_walk_forward_splits
 
@@ -26,7 +29,13 @@ DURATIONS = {
     "4h": timedelta(hours=4),
 }
 CONTROL = "existing_pipeline_control"
-CANDIDATES = (CONTROL, *STRATEGIES)
+CANDIDATES = (
+    CONTROL, *STRATEGIES,
+    "trend_pullback_layered_15r",
+    "trend_pullback_layered_20r",
+    "trend_pullback_adx20_15r",
+    "trend_pullback_adx25_15r",
+)
 
 
 def reserve_development_datasets(
@@ -150,6 +159,23 @@ def main() -> None:
         for name in STRATEGIES
     }
 
+    pullback_experiments = {
+        "trend_pullback_layered_15r": (1.5, None),
+        "trend_pullback_layered_20r": (2.0, None),
+        "trend_pullback_adx20_15r": (1.5, 20.0),
+        "trend_pullback_adx25_15r": (1.5, 25.0),
+    }
+    pullback_builders = {
+        name: build_trend_pullback_experiment_builder(
+            name=name,
+            target_r=target_r,
+            adx_threshold=adx_threshold,
+            analysis_cache=analysis_cache,
+            setup_cache=setup_cache,
+        )
+        for name, (target_r, adx_threshold) in pullback_experiments.items()
+    }
+
     def build_all(decision_time, visible):
         if any(not visible[timeframe] for timeframe in REQUIRED_TIMEFRAMES):
             return {}
@@ -178,6 +204,10 @@ def main() -> None:
         candidates.update({
             name: builder(decision_time, visible)
             for name, builder in strategy_builders.items()
+        })
+        candidates.update({
+            name: builder(decision_time, visible)
+            for name, builder in pullback_builders.items()
         })
         return candidates
 
@@ -314,9 +344,9 @@ def main() -> None:
         "strategy_decisions_cached": len(setup_cache),
         "method": (
             "One causal analysis pass per closed 5m decision candle emits the "
-            "existing pipeline control and three independent research strategies. "
+            "existing pipeline control, three independent research strategies, and four isolated trend-pullback ablations. "
             "The same candidate streams are reused for both account balances and "
-            "both cost scenarios. CHOCH, BOS, liquidity sweeps, displacement, FVG, "
+            "both cost scenarios. The layered pullback candidates use 15m EMA20 touch, EMA50 invalidation, 5m close-through confirmation, swing/0.2 ATR stops, 1.5R or 2R targets, and optional 1h ADX >=20/25. CHOCH, BOS, liquidity sweeps, displacement, FVG, "
             "candlesticks, chart patterns, sessions and support/resistance remain "
             "in the shared analysis. No production policy changes or orders."
         ),
@@ -329,7 +359,8 @@ def main() -> None:
             "Venue minimum order size, quantity increments, actual account fees and live spread are not modeled.",
             "The conservative cost scenario is illustrative, not a verified Bitfinex quote.",
             "The short-enabled proxy permits both directions and does not model margin limits, borrow availability, funding, liquidation, or venue-specific derivatives execution; it is diagnostic only and cannot establish tradable short performance.",
-            "Strategy candidates are hypotheses; the 30-day window is not sufficient proof of profitability.",
+            "Strategy candidates are hypotheses; the 90 daily folds are dependent observations, not 90 independent regimes.",
+            "Trend-pullback ablations are research-only variants, not a replacement for the three core strategies.",
             "The final historical block and preceding embargo are excluded from this run; the block was exposed by an earlier experiment and is not a pristine final holdout.",
         ],
         "summary": summary,

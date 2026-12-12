@@ -91,6 +91,8 @@ def _sweep_reversal(
         return None
     if sweep.direction != choch.direction:
         return None
+    if not 0 <= sweep.candle_index < len(candles):
+        return None
     direction = 1 if choch.direction == "BULLISH" else -1
     gaps = [
         gap for gap in analysis.structure_5m.fair_value_gaps
@@ -101,10 +103,25 @@ def _sweep_reversal(
         return None
     gap = gaps[-1]
     current = candles[-1]
-    retraced_into_gap = current.low <= gap.upper and current.high >= gap.lower
-    if not retraced_into_gap:
+    if not (current.low <= gap.upper and current.high >= gap.lower):
         return None
-    return _make_setup(analysis, candles, decision_time, direction)
+
+    # The protective stop belongs beyond the actual sweep wick, not an
+    # unrelated nearest swing. Keep the same 3 ATR structural-risk ceiling.
+    atr_value = analysis.timeframes["5m"].atr
+    if atr_value is None or atr_value <= 0:
+        return None
+    sweep_candle = candles[sweep.candle_index]
+    stop = (
+        sweep_candle.low - 0.1 * atr_value
+        if direction == 1
+        else sweep_candle.high + 0.1 * atr_value
+    )
+    risk = abs(current.close - stop)
+    if risk <= 0 or risk > 3.0 * atr_value:
+        return None
+    target = current.close + direction * 2.0 * risk
+    return BacktestSetup(decision_time, direction, stop, target)
 
 
 def _range_rejection(
@@ -145,6 +162,8 @@ def build_focused_setup_builder(
     if strategy not in STRATEGIES:
         raise ValueError(f"Unknown focused strategy: {strategy}")
 
+    consumed_sweep_sequences: set[tuple[datetime, datetime]] = set()
+
     def build(decision_time: datetime, visible: Mapping[str, tuple[Candle, ...]]):
         key = (strategy, decision_time)
         if key in setup_cache:
@@ -164,6 +183,17 @@ def build_focused_setup_builder(
             "range_rejection": _range_rejection,
         }
         setup = builders[strategy](analysis, candles, decision_time)
+        if strategy == "sweep_reversal" and setup is not None:
+            sweep = _latest_event(analysis.structure_5m.events, "LIQUIDITY_SWEEP")
+            choch = _latest_event(analysis.structure_5m.events, "CHOCH")
+            if sweep is not None and choch is not None:
+                # One entry attempt per confirmed sweep/structure-shift pair.
+                # Timestamps remain stable when rolling history indices shift.
+                sequence = (sweep.time, choch.time)
+                if sequence in consumed_sweep_sequences:
+                    setup = None
+                else:
+                    consumed_sweep_sequences.add(sequence)
         setup_cache[key] = setup
         return setup
 

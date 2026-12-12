@@ -6,6 +6,7 @@ on:
       - foundation
       - holdout-protection-research
       - trend-pullback-layered-research
+      - trend-pullback-trade-ledger-audit
     paths:
       - ".github/workflows/btcusd-focused-research.yml"
       - "scripts/run_focused_btcusd_research.py"
@@ -13,6 +14,9 @@ on:
       - "scripts/compare_btcusd_signal_policies.py"
       - "tests/test_focused_research_holdout.py"
       - "src/silent_edge_ai/research_strategies.py"
+      - "src/silent_edge_ai/research_ledger.py"
+      - "tests/test_research_ledger.py"
+      - "tests/test_research_strategies.py"
       - "src/silent_edge_ai/causal.py"
       - "tests/test_structure.py"
       - "src/silent_edge_ai/walk_forward.py"

@@ -5,8 +5,8 @@ guaranteed reaction points. Only fully confirmed pivots are considered.
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
 import itertools
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from math import isfinite
@@ -130,11 +130,11 @@ def analyze_support_resistance(
             if swing.price > latest_close:
                 resistance.append(level)
             else:
-                broken.append(PriceLevel(**{**level.__dict__, "status": "BROKEN"}))
+                broken.append(replace(level, status="BROKEN"))
         elif swing.price < latest_close:
             support.append(level)
         else:
-            broken.append(PriceLevel(**{**level.__dict__, "status": "BROKEN"}))
+            broken.append(replace(level, status="BROKEN"))
 
     support.sort(key=lambda level: (level.distance_percent, -level.price))
     resistance.sort(key=lambda level: (level.distance_percent, level.price))

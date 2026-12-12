@@ -26,7 +26,7 @@ DIRECTIONS = frozenset({"BUY", "SELL"})
 
 def _require_mapping(value: object, label: str) -> Mapping:
     if not isinstance(value, Mapping):
-        raise ValueError(f"{label} must be an object")
+        raise TypeError(f"{label} must be an object")
     return value
 
 

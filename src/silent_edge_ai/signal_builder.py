@@ -165,7 +165,7 @@ class SignalRule:
         if not isinstance(self.direction, str) or self.direction not in DIRECTIONS:
             raise ValueError("Rule direction must be BUY or SELL")
         if not isinstance(self.group, RuleGroup):
-            raise ValueError("Signal rule requires a valid rule group")
+            raise TypeError("Signal rule requires a valid rule group")
 
     @classmethod
     def from_mapping(cls, raw: Mapping) -> SignalRule:

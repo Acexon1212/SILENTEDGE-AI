@@ -579,7 +579,7 @@ def analyze_market(
     if setup_sequence_status == "TREND_PULLBACK_CONFIRMED" and atr_value is not None:
         # Anchor risk to the actual 5m retest candle, not an unrelated older
         # pivot. A small ATR buffer avoids placing the stop exactly on its wick.
-        retest_candle = five_minute_candles[-1] if "five_minute_candles" in locals() else candles_by_timeframe["5m"][-1]
+        retest_candle = candles_by_timeframe["5m"][-1]
         buffer = atr_value * 0.10
         proposed_stop_price = (
             retest_candle.low - buffer

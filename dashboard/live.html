@@ -43,7 +43,7 @@ footer{padding:14px 2px;color:var(--muted);font-size:10px;display:flex;justify-c
 .vp-rows{display:flex;flex-direction:column-reverse;gap:2px;min-width:0}
 .vp-row{display:grid;grid-template-columns:54px minmax(0,1fr) 58px;align-items:center;gap:6px;font-size:9px;color:var(--muted);min-height:11px}
 .vp-track{height:8px;background:#1b2938;border-radius:2px;overflow:hidden;display:flex}
-.vp-up{height:100%;background:#35c99a}.vp-down{height:100%;background:#f07883}
+.vp-up{height:100%;background:#35c99a}.vp-down{height:100%;background:#f07883}.vp-neutral{height:100%;background:#8393a8}
 .vp-row.poc .vp-track{outline:1px solid var(--amber)}.vp-row.poc .vp-price{color:var(--amber);font-weight:800}
 .vp-levels{display:flex;flex-direction:column;gap:7px}
 .vp-level{background:var(--panel2);padding:8px;border-radius:5px;font-size:10px}
@@ -158,6 +158,32 @@ function renderDmi(a){
  setText('dmiNote','ADX is non-directional trend strength; +DI '+(v.plus>v.minus?'leads':'does not lead')+' −DI. Thresholds are descriptive conventions, not trade rules. Calculated from closed OHLC candles using Wilder smoothing. Context only; no signal policy changes.');
 }
 function renderVolumeProfile(a){
+ const priceFmt=v=>fmt(v,selected.includes('JPY')?3:selected.includes('XAU')||selected.includes('XAG')?2:5);
+ const live=a?.volume_profile;
+ if(live){
+  const key=vpMode==='session'?'utc_session':vpMode==='anchored'?'recent_trades':'stream_window';
+  const p=live[key]||live.stream_window;
+  const labels={visible:'STREAM WINDOW',session:'UTC SESSION · SINCE CONNECTED',anchored:'LAST 2,000 TRADES'};
+  document.querySelectorAll('#vpModes button').forEach(b=>{b.textContent=labels[b.dataset.vp]||b.textContent});
+  if(!p||p.status!=='READY'){
+   $('vpSummary').innerHTML='<div class="empty">Collecting actual exchange trades. Profile levels will appear when trades arrive.</div>';
+   $('vpRows').innerHTML='';$('vpNodes').innerHTML='';
+   setText('vpQuality','TRADE FEED · COLLECTING');
+   setText('vpNote','This market requires observed OKX public trades for a genuine volume-at-price profile. No candle-volume estimate is substituted here.');
+   return;
+  }
+  const rows=p.rows||[],max=Math.max(0,...rows.map(r=>r.volume)),avg=rows.length?p.total_volume/rows.length:0;
+  const pocIndex=rows.findIndex(r=>p.poc>=r.low&&p.poc<=r.high);
+  const current=a?.timeframes?.[tf]?.close;
+  $('vpSummary').innerHTML=[['TRADE POC',priceFmt(p.poc)],['VALUE AREA HIGH',priceFmt(p.vah)],['VALUE AREA LOW',priceFmt(p.val)]].map(([k,v])=>'<div class="vp-stat"><div class="statlabel">'+k+'</div><b>'+v+'</b></div>').join('');
+  $('vpRows').innerHTML=rows.map((r,i)=>{const w=max?100*r.volume/max:0,buy=r.volume?100*r.buy_volume/r.volume:0,sell=r.volume?100*r.sell_volume/r.volume:0,unknown=Math.max(0,100-buy-sell),cls=i===pocIndex?'poc':'',node=r.volume>avg*1.5?'HVN':r.volume<avg*.5?'LVN':'';return '<div class="vp-row '+cls+'"><span class="vp-price">'+priceFmt((r.low+r.high)/2)+'</span><span class="vp-track"><i class="vp-up" style="width:'+(w*buy/100)+'%"></i><i class="vp-down" style="width:'+(w*sell/100)+'%"></i><i class="vp-neutral" style="width:'+(w*unknown/100)+'%"></i></span><span>'+(i===pocIndex?'POC':node||'')+'</span></div>'}).join('');
+  const hvn=rows.filter(r=>r.volume>avg*1.5).sort((a,b)=>b.volume-a.volume).slice(0,3),lvn=rows.filter(r=>r.volume>0&&r.volume<avg*.5).sort((a,b)=>a.volume-b.volume).slice(0,3);
+  $('vpNodes').innerHTML='<div class="vp-level"><span class="tiny">POC VOLUME · BASE ASSET</span><strong>'+fmt(p.poc_volume,5)+'</strong></div><div class="vp-level"><span class="tiny">TOTAL TRADED VOLUME</span><strong>'+fmt(p.total_volume,5)+'</strong></div><div class="vp-level"><span class="tiny">BUY / SELL / UNKNOWN</span><strong>'+fmt(p.buy_volume,4)+' / '+fmt(p.sell_volume,4)+' / '+fmt(p.unclassified_volume,4)+'</strong></div><div class="vp-level"><span class="tiny">POC DISTANCE</span><strong>'+(Number.isFinite(current)&&current>0?fmt((current-p.poc)/p.poc*100,2)+'%':'—')+'</strong></div><div class="vp-level"><span class="tiny">HIGH-VOLUME NODES</span><strong>'+(hvn.length?hvn.map(r=>priceFmt((r.low+r.high)/2)).join(' · '):'None')+'</strong></div><div class="vp-level"><span class="tiny">LOW-VOLUME NODES</span><strong>'+(lvn.length?lvn.map(r=>priceFmt((r.low+r.high)/2)).join(' · '):'None')+'</strong></div>';
+  setText('vpQuality','TRADE-LEVEL · OKX PUBLIC TRADES');
+  setText('vpNote','Observed OKX spot trades · '+p.trade_count+' aggregated trade messages · window '+time(p.window_start)+' to '+time(p.window_end)+'. Quantity is base-asset volume. OKX trades messages can aggregate multiple same-price matches; buy/sell is taker side. Session profile covers only trades received since this process connected, not a complete historical session. Value area '+p.value_area_percent+'%.');
+  return;
+ }
+ document.querySelectorAll('#vpModes button').forEach(b=>{b.textContent=({visible:'VISIBLE RANGE',session:'UTC SESSION',anchored:'LAST 200 BARS'})[b.dataset.vp]});
  const bars=a?.timeframes?.[tf]?.candles||[];
  const selectedBars=vpMode==='session'?(()=>{const last=bars[bars.length-1],stamp=last?.timestamp??last?.time??last?.open_time;if(!stamp)return bars.slice(-90);const d=new Date(typeof stamp==='number'?(stamp<1e12?stamp*1000:stamp):stamp);const day=d.toISOString().slice(0,10);return bars.filter(b=>{const v=b.timestamp??b.time??b.open_time;return new Date(typeof v==='number'?(v<1e12?v*1000:v):v).toISOString().slice(0,10)===day})})():vpMode==='anchored'?bars.slice(-200):bars.slice(-90);
  const valid=selectedBars.filter(b=>[b.high,b.low,b.open,b.close,b.volume].every(v=>Number.isFinite(Number(v)))&&Number(b.high)>=Number(b.low)&&Number(b.volume)>=0);
@@ -172,13 +198,11 @@ function renderVolumeProfile(a){
  let lowIndex=pocIndex,highIndex=pocIndex,acc=rows[pocIndex].total,target=total*.70;
  while(acc<target&&(lowIndex>0||highIndex<count-1)){const below=lowIndex>0?rows[lowIndex-1].total:-1,above=highIndex<count-1?rows[highIndex+1].total:-1;if(above>below){highIndex++;acc+=rows[highIndex].total}else{lowIndex--;acc+=rows[lowIndex].total}}
  const max=Math.max(...rows.map(r=>r.total)),avg=total/count,poc=rows[pocIndex],vah=rows[highIndex].high,val=rows[lowIndex].low;
- const priceFmt=v=>fmt(v,selected.includes('JPY')?3:selected.includes('XAU')||selected.includes('XAG')?2:5);
- $('vpSummary').innerHTML=[['PROFILE POC',priceFmt((poc.low+poc.high)/2)],['VALUE AREA HIGH',priceFmt(vah)],['VALUE AREA LOW',priceFmt(val)]].map(([k,v])=>'<div class="vp-stat"><div class="statlabel">'+k+'</div><b>'+v+'</b></div>').join('');
+ $('vpSummary').innerHTML=[['ESTIMATED POC',priceFmt((poc.low+poc.high)/2)],['ESTIMATED VAH',priceFmt(vah)],['ESTIMATED VAL',priceFmt(val)]].map(([k,v])=>'<div class="vp-stat"><div class="statlabel">'+k+'</div><b>'+v+'</b></div>').join('');
  $('vpRows').innerHTML=rows.map((r,i)=>{const width=max?100*r.total/max:0,up=r.total?100*r.up/r.total:0,cls=i===pocIndex?'poc':'',node=r.total>avg*1.5?'HVN':r.total<avg*.5?'LVN':'';return '<div class="vp-row '+cls+'"><span class="vp-price">'+priceFmt((r.low+r.high)/2)+'</span><span class="vp-track"><i class="vp-up" style="width:'+(width*up/100)+'%"></i><i class="vp-down" style="width:'+(width*(100-up)/100)+'%"></i></span><span>'+ (i===pocIndex?'POC':node||'')+'</span></div>'}).join('');
- const hvn=rows.map((r,i)=>({r,i})).filter(x=>x.r.total>avg*1.5).sort((a,b)=>b.r.total-a.r.total).slice(0,3),lvn=rows.map((r,i)=>({r,i})).filter(x=>x.r.total<avg*.5&&x.r.total>0).sort((a,b)=>a.r.total-b.r.total).slice(0,3);
- $('vpNodes').innerHTML='<div class="vp-level"><span class="tiny">POC VOLUME</span><strong>'+fmt(poc.total,1)+'</strong></div><div class="vp-level"><span class="tiny">HIGH-VOLUME NODES</span><strong>'+(hvn.length?hvn.map(x=>priceFmt((x.r.low+x.r.high)/2)).join(' · '):'None')+'</strong></div><div class="vp-level"><span class="tiny">LOW-VOLUME NODES</span><strong>'+(lvn.length?lvn.map(x=>priceFmt((x.r.low+x.r.high)/2)).join(' · '):'None')+'</strong></div>';
- const source=selected.includes('/')&&['BTC/USD','ETH/USD','SOL/USD','BTC/USDT','ETH/USDT','SOL/USDT'].includes(selected)?'exchange candle volume':'provider candle volume (semantics may vary)';
- setText('vpQuality','ESTIMATED · '+source.toUpperCase());
+ const hvn=rows.map(r=>r).filter(r=>r.total>avg*1.5).sort((a,b)=>b.total-a.total).slice(0,3),lvn=rows.filter(r=>r.total<avg*.5&&r.total>0).sort((a,b)=>a.total-b.total).slice(0,3);
+ $('vpNodes').innerHTML='<div class="vp-level"><span class="tiny">POC VOLUME · ESTIMATED</span><strong>'+fmt(poc.total,1)+'</strong></div><div class="vp-level"><span class="tiny">HIGH-VOLUME NODES</span><strong>'+(hvn.length?hvn.map(r=>priceFmt((r.low+r.high)/2)).join(' · '):'None')+'</strong></div><div class="vp-level"><span class="tiny">LOW-VOLUME NODES</span><strong>'+(lvn.length?lvn.map(r=>priceFmt((r.low+r.high)/2)).join(' · '):'None')+'</strong></div>';
+ setText('vpQuality','ESTIMATED · CANDLE-RANGE ALLOCATION');
  setText('vpNote','Profile window: '+valid.length+' candles · '+(vpMode==='session'?'current UTC date':vpMode==='anchored'?'last 200 bars':'last 90 visible bars')+'. Candle volume is distributed evenly across each candle range; this cannot identify exact traded volume at each price or true buyer/seller aggression. Green/red split is inferred from candle direction. HVN/LVN are relative to this profile window.');
 }
 

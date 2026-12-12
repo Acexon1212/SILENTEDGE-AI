@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from silent_edge_ai.kraken_live_analysis import KrakenLiveAnalyzer
+from silent_edge_ai.kraken_trade_data import KrakenPublicTradesClient
 from silent_edge_ai.market_intelligence import summarize_market_intelligence
 from silent_edge_ai.okx_live_analysis import OKXLiveAnalyzer
 from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer
@@ -286,7 +287,7 @@ class DashboardState:
             self.updated_at = iso(datetime.now(UTC))
             self.status = "CONNECTED"
 
-    def snapshot(self, client: SiftingIOLiveClient, okx_client: Any | None = None) -> dict[str, Any]:
+    def snapshot(self, client: SiftingIOLiveClient, okx_client: Any | None = None, kraken_trade_client: Any | None = None) -> dict[str, Any]:
         with self.lock:
             ticks = deepcopy(self.ticks)
             analyses = deepcopy(self.analyses)
@@ -298,6 +299,10 @@ class DashboardState:
             for symbol in ("BTC/USDT", "ETH/USDT", "SOL/USDT"):
                 if symbol in analyses:
                     analyses[symbol]["volume_profile"] = okx_client.volume_profile_snapshot(symbol)
+        if kraken_trade_client is not None and hasattr(kraken_trade_client, "volume_profile_snapshot"):
+            for symbol in ("BTC/USD", "ETH/USD", "SOL/USD"):
+                if symbol in analyses:
+                    analyses[symbol]["volume_profile"] = kraken_trade_client.volume_profile_snapshot(symbol)
         for symbol, tick in {**(okx_client.latest_ticks if okx_client else {}), **client.latest_ticks}.items():
             ticks[symbol] = {
                 "price": tick.price,
@@ -437,15 +442,23 @@ def main() -> None:
     kraken_analyzer = KrakenLiveAnalyzer(
         status_callback=lambda message: state.set_provider_status("Kraken", message)
     )
+    kraken_trade_client = KrakenPublicTradesClient(
+        status_callback=lambda message: state.set_provider_status("Kraken", message)
+    )
     okx_client = okx_analyzer.stream_client
 
     async def consume_one(source: Any) -> None:
         async for update in source.stream_analyses():
             state.update(source, update.symbol, update.analysis)
 
+    async def consume_trades() -> None:
+        async for _tick in kraken_trade_client.stream_ticks():
+            pass
+
     async def consume() -> None:
         await asyncio.gather(
-            consume_one(analyzer), consume_one(okx_analyzer), consume_one(kraken_analyzer)
+            consume_one(analyzer), consume_one(okx_analyzer), consume_one(kraken_analyzer),
+            consume_trades(),
         )
 
     def feed_thread() -> None:
@@ -464,7 +477,7 @@ def main() -> None:
                 self.send_header("Content-Type", "text/plain; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
             elif self.path == "/api/state":
-                body = json.dumps(state.snapshot(client, okx_client), allow_nan=False).encode()
+                body = json.dumps(state.snapshot(client, okx_client, kraken_trade_client), allow_nan=False).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")

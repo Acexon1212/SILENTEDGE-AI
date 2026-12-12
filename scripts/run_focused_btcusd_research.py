@@ -14,6 +14,7 @@ from silent_edge_ai.backtest import BacktestConfig, BacktestSetup, run_backtest
 from silent_edge_ai.causal import build_causal_setup_groups
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES, analyze_market
+from silent_edge_ai.research_ledger import build_trade_ledger_row, summarize_stop_distance_quartiles, write_trade_ledger
 from silent_edge_ai.research_strategies import (
     STRATEGIES, build_focused_setup_builder,
     build_trend_pullback_experiment_builder,
@@ -223,6 +224,7 @@ def main() -> None:
         "conservative_stress": (20.0, 0.0005, 0.0010),
     }
     results = []
+    ledger_rows = []
     for partition in partitions:
         test_start = partition.testing[0].timestamp
         test_end = partition.testing[-1].timestamp + DURATIONS["5m"]
@@ -257,6 +259,35 @@ def main() -> None:
                             spot_only_cash=spot_only_cash,
                         )
                         simulation = run_backtest(partition.testing, setups, config)
+                        local_ledger = []
+                        equity_before = balance
+                        for trade_number, trade in enumerate(simulation.trades, start=1):
+                            ledger_row = build_trade_ledger_row(
+                                trade,
+                                trade_id=(
+                                    f"{candidate}|{execution_mode}|{balance:g}|{cost_name}|"
+                                    f"fold-{partition.fold_number}|trade-{trade_number}"
+                                ),
+                                fold_id=partition.fold_number,
+                                candidate=candidate,
+                                execution_mode=execution_mode,
+                                starting_balance=balance,
+                                equity_before=equity_before,
+                                cost_scenario=cost_name,
+                                candles=partition.testing,
+                                risk_fraction=config.risk_fraction,
+                                spread_price=config.spread_price,
+                                slippage_fraction=config.slippage_fraction,
+                            )
+                            local_ledger.append(ledger_row)
+                            equity_before += trade.net_pnl
+                        if len(local_ledger) != len(simulation.trades):
+                            raise AssertionError("Trade ledger count does not reconcile to simulator")
+                        ledger_net = sum(row["net_pnl_usd"] for row in local_ledger)
+                        simulator_net = sum(trade.net_pnl for trade in simulation.trades)
+                        if abs(ledger_net - simulator_net) > max(1e-8, abs(simulator_net) * 1e-9):
+                            raise AssertionError("Trade ledger PnL does not reconcile to simulator")
+                        ledger_rows.extend(local_ledger)
                         results.append({
                             "candidate": candidate,
                             "execution_mode": execution_mode,
@@ -322,6 +353,9 @@ def main() -> None:
                         "warning": "Each daily fold resets capital; aggregate P&L is not a compounded live curve.",
                     }
 
+    stop_distance_quartiles = summarize_stop_distance_quartiles(ledger_rows)
+    write_trade_ledger(args.output.parent, ledger_rows, stop_distance_quartiles)
+
     payload = {
         "status": "COMPLETED",
         "market": "BTC/USD spot (tBTCUSD)",
@@ -342,6 +376,23 @@ def main() -> None:
         "daily_drawdown_limit": 0.02,
         "analysis_cache_decisions": len(analysis_cache),
         "strategy_decisions_cached": len(setup_cache),
+        "trade_ledger": {
+            "rows": len(ledger_rows),
+            "csv": "trade-ledger.csv",
+            "json": "trade-ledger.json",
+            "stop_distance_quartiles": "stop-distance-quartiles.json",
+            "accounting": (
+                "Gross return is reconstructed before spread, slippage and commission. "
+                "Net return reconciles to the unchanged simulator trade PnL. "
+                "Initial dollar risk is equity immediately before each executed trade times risk_fraction. "
+                "The spot cash cap can reduce actual exposure without changing the nominal 1R risk budget."
+            ),
+            "limitations": [
+                "Stop-distance quartiles are computed within candidate, execution mode, starting balance and cost scenario.",
+                "Spread, slippage and commission are reported separately; commission is the simulator's recorded round-trip cost.",
+                "The existing simulator's exit labels are normalized to TP, SL, DAILY_DD and EOD while retaining the original detail.",
+            ],
+        },
         "method": (
             "One causal analysis pass per closed 5m decision candle emits the "
             "existing pipeline control, three independent research strategies, and four isolated trend-pullback ablations. "

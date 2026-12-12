@@ -537,3 +537,8 @@ For a deployment, configure these variables in the Railway service settings (nev
 Railway's Hobby plan currently has a $5/month minimum usage charge; actual usage may exceed that. Its persistent-service model is suitable for a continuously running feed, unlike an idle-sleeping free web service. This config is deployment preparation only: no Railway account has been connected and no service has been deployed.
 
 **Verification status:** all 11 instruments are now included in the unified dashboard code. Kraken BTC/USD, ETH/USD and SOL/USD history has passed a public-feed smoke test with 720 closed candles on each of 5m, 15m, 1h and 4h. OKX public WebSocket connectivity has passed its separate smoke test, and the Python test suite and Ruff checks pass. SiftingIO live-feed verification is tracked separately. These checks do not mean a Railway service has been created or that the dashboard is deployed; deployment still requires a connected Railway account, server-side secrets, a persistent service, HTTPS, and an end-to-end runtime check.
+
+
+### Manual multi-AI research review
+
+The optional manual review layer exports one frozen evidence packet and independent prompts for GPT, Claude and Gemini, then validates and compares their returned assessments without majority voting or strategy/risk changes. It makes no model API calls and cannot generate signals or execute trades. See [docs/MULTI_AI_MANUAL_RESEARCH_REVIEW.md](docs/MULTI_AI_MANUAL_RESEARCH_REVIEW.md) for setup and usage.

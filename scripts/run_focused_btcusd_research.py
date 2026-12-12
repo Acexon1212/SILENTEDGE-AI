@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import replace
 from bisect import bisect_right
 from datetime import timedelta
 from pathlib import Path
@@ -15,7 +16,7 @@ from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.pipeline import REQUIRED_TIMEFRAMES, analyze_market
 from silent_edge_ai.research_strategies import STRATEGIES, build_focused_setup_builder
 from silent_edge_ai.signals import SignalAction
-from silent_edge_ai.validation import chronological_walk_forward_splits
+from silent_edge_ai.validation import chronological_holdout_split, chronological_walk_forward_splits
 
 TIMEFRAMES = ("5m", "15m", "1h", "4h")
 DURATIONS = {
@@ -26,6 +27,42 @@ DURATIONS = {
 }
 CONTROL = "existing_pipeline_control"
 CANDIDATES = (CONTROL, *STRATEGIES)
+
+
+def reserve_development_datasets(
+    datasets, *, holdout_days: int = 30, embargo_days: int = 1
+):
+    """Remove the final holdout and embargo before any strategy analysis."""
+    if holdout_days < 1 or embargo_days < 0:
+        raise ValueError("holdout_days must be positive and embargo_days non-negative")
+    development_5m, embargo_5m, holdout_5m = chronological_holdout_split(
+        datasets["5m"].candles,
+        holdout_size=288 * holdout_days,
+        embargo_size=288 * embargo_days,
+    )
+    development_end = development_5m[-1].timestamp + DURATIONS["5m"]
+    development = {}
+    for timeframe, dataset in datasets.items():
+        candles = tuple(
+            candle for candle in dataset.candles
+            if candle.timestamp + DURATIONS[timeframe] <= development_end
+        )
+        if not candles:
+            raise ValueError(f"No development candles remain for {timeframe}")
+        development[timeframe] = replace(dataset, candles=candles)
+    reservation = {
+        "status": "RESERVED_UNTOUCHED_NOT_EVALUATED",
+        "holdout_days": holdout_days,
+        "holdout_candles": len(holdout_5m),
+        "holdout_start_utc": holdout_5m[0].timestamp.isoformat(),
+        "holdout_end_utc": (holdout_5m[-1].timestamp + DURATIONS["5m"]).isoformat(),
+        "embargo_days": embargo_days,
+        "embargo_candles": len(embargo_5m),
+        "embargo_start_utc": embargo_5m[0].timestamp.isoformat() if embargo_5m else None,
+        "embargo_end_utc": (embargo_5m[-1].timestamp + DURATIONS["5m"]).isoformat() if embargo_5m else None,
+        "development_end_utc": development_end.isoformat(),
+    }
+    return development, reservation
 
 
 def _fold_metrics(setups, result) -> dict:
@@ -60,11 +97,15 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--test-days", type=int, default=30)
     parser.add_argument("--history-candles", type=int, default=500)
+    parser.add_argument("--holdout-days", type=int, default=30)
+    parser.add_argument("--embargo-days", type=int, default=1)
     args = parser.parse_args()
     if not 1 <= args.test_days <= 90:
         raise SystemExit("--test-days must be between 1 and 90")
     if args.history_candles < 250:
         raise SystemExit("--history-candles must be at least 250")
+    if args.holdout_days < 1 or args.embargo_days < 0:
+        raise SystemExit("--holdout-days must be positive and --embargo-days non-negative")
 
     datasets = {
         timeframe: combine_archive_reports((import_ohlcvt_csv(
@@ -81,6 +122,9 @@ def main() -> None:
     ):
         raise ValueError("Expected the verified Bitfinex BTC/USD archive")
 
+    datasets, reservation = reserve_development_datasets(
+        datasets, holdout_days=args.holdout_days, embargo_days=args.embargo_days
+    )
     count = datasets["5m"].candle_count
     test_candles = 288 * args.test_days
     if count <= test_candles + 200:
@@ -244,6 +288,11 @@ def main() -> None:
         "provider": "Bitfinex public REST API",
         "test_days": args.test_days,
         "test_candles": test_candles,
+        "development_window": {
+            "start_utc": datasets["5m"].first_timestamp.isoformat(),
+            "end_utc": (datasets["5m"].last_timestamp + DURATIONS["5m"]).isoformat(),
+        },
+        "reserved_final_holdout": reservation,
         "candidate_strategies": list(CANDIDATES),
         "execution_mode": "LONG_ONLY_CASH_CAPPED_SPOT",
         "risk_fraction": 0.01,
@@ -268,7 +317,7 @@ def main() -> None:
             "The conservative cost scenario is illustrative, not a verified Bitfinex quote.",
             "Short candidates are counted but not executed in long-only spot mode.",
             "Strategy candidates are hypotheses; the 30-day window is not sufficient proof of profitability.",
-            "The final historical period should remain untouched for separate validation after research choices are frozen.",
+            "The final holdout and preceding embargo are removed before analysis and must remain untouched until the candidate and analysis plan are frozen.",
         ],
         "summary": summary,
         "fold_results": results,

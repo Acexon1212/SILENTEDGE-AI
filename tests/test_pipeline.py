@@ -52,6 +52,13 @@ def test_pipeline_derives_votes_from_closed_candles_and_waits_without_structure(
     # unavailable rather than treating EMA stacking alone as a complete trend.
     assert result.votes[EvidenceGroup.TREND] is None
     assert result.votes[EvidenceGroup.MULTI_TIMEFRAME] is None
+    # The diagnostics must show which independent 4H gate is available:
+    # smooth rising prices produce EMA direction but no confirmed swing pair.
+    assert result.four_hour_ema_direction == 1
+    assert result.four_hour_swing_direction is None
+    assert result.four_hour_combined_direction is None
+    assert result.one_hour_ema_direction == 1
+    assert result.final_context_direction is None
     assert result.votes[EvidenceGroup.MOMENTUM] == 0  # RSI is exhausted above the bullish band
     assert result.votes[EvidenceGroup.VOLATILITY] == 0
     assert result.votes[EvidenceGroup.VOLUME_LIQUIDITY] == 1  # relative volume confirms price above VWAP

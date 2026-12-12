@@ -11,6 +11,7 @@ import json
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
+from statistics import median
 
 from silent_edge_ai.archive import import_ohlcvt_csv
 from silent_edge_ai.archive_manager import combine_archive_reports
@@ -109,7 +110,137 @@ def _directional_side_metrics(trades) -> dict:
     return output
 
 
-def summarize_directional_variant(result) -> dict:
+def _trade_context_diagnostics(trades, candles, analysis_cache) -> dict:
+    """Attach causal indicator/structure context and OHLC excursion to each trade."""
+    candle_indices = {candle.timestamp: index for index, candle in enumerate(candles)}
+    details = []
+    for trade in trades:
+        analysis = analysis_cache.get(trade.signal_time)
+        start = candle_indices.get(trade.entry_time)
+        end = candle_indices.get(trade.exit_time)
+        risk_price = abs(trade.entry_price - trade.stop_price)
+        mfe_r = mae_r = bars_held = None
+        if start is not None and end is not None and end >= start and risk_price > 0:
+            path = candles[start:end + 1]
+            if trade.direction == 1:
+                mfe_r = max(0.0, max(candle.high for candle in path) - trade.entry_price) / risk_price
+                mae_r = max(0.0, trade.entry_price - min(candle.low for candle in path)) / risk_price
+            else:
+                mfe_r = max(0.0, trade.entry_price - min(candle.low for candle in path)) / risk_price
+                mae_r = max(0.0, max(candle.high for candle in path) - trade.entry_price) / risk_price
+            bars_held = len(path)
+
+        timeframe_context = {}
+        structure_context = {}
+        if analysis is not None:
+            for timeframe in TIMEFRAMES:
+                evidence = analysis.timeframes.get(timeframe)
+                if evidence is not None:
+                    timeframe_context[timeframe] = {
+                        "close": evidence.latest_close,
+                        "direction": evidence.direction,
+                        "ema_20": evidence.ema_20,
+                        "ema_50": evidence.ema_50,
+                        "ema_200": evidence.ema_200,
+                        "rsi": evidence.rsi,
+                        "macd_histogram": evidence.macd_histogram,
+                        "roc": evidence.roc,
+                        "atr": evidence.atr,
+                        "bollinger_width": evidence.bollinger_width,
+                        "relative_volume": evidence.relative_volume,
+                        "session_vwap": evidence.session_vwap,
+                    }
+                structure = getattr(analysis, f"structure_{timeframe}")
+                structure_context[timeframe] = [
+                    {
+                        "kind": event.kind,
+                        "direction": event.direction,
+                        "price": event.price,
+                        "time_utc": event.time.isoformat(),
+                    }
+                    for event in structure.events[-4:]
+                ]
+            five = analysis.timeframes.get("5m")
+            stop_distance_atr = (
+                risk_price / five.atr
+                if five is not None and five.atr is not None and five.atr > 0
+                else None
+            )
+            signal_action = analysis.signal.action.value
+            setup_status = analysis.setup_sequence_status
+            signal_reasons = list(analysis.signal.reasons)
+            fvg_context = [
+                {
+                    "direction": gap.direction,
+                    "lower": gap.lower,
+                    "upper": gap.upper,
+                    "time_utc": gap.time.isoformat(),
+                }
+                for gap in analysis.structure_5m.fair_value_gaps[-3:]
+            ]
+        else:
+            stop_distance_atr = None
+            signal_action = None
+            setup_status = None
+            signal_reasons = []
+            fvg_context = []
+
+        unit_risk = risk_price * trade.quantity
+        details.append({
+            "signal_time_utc": trade.signal_time.isoformat(),
+            "direction": "BUY" if trade.direction == 1 else "SELL",
+            "entry_time_utc": trade.entry_time.isoformat(),
+            "exit_time_utc": trade.exit_time.isoformat(),
+            "entry_price": trade.entry_price,
+            "exit_price": trade.exit_price,
+            "stop_price": trade.stop_price,
+            "target_price": trade.target_price,
+            "exit_reason": trade.exit_reason,
+            "existing_backtest_r_multiple": trade.r_multiple,
+            "gross_price_r_multiple": trade.gross_pnl / unit_risk if unit_risk > 0 else None,
+            "costs_r_multiple": trade.costs / unit_risk if unit_risk > 0 else None,
+            "stop_distance_atr": stop_distance_atr,
+            "maximum_favourable_excursion_r": mfe_r,
+            "maximum_adverse_excursion_r": mae_r,
+            "bars_held": bars_held,
+            "signal_action_at_decision": signal_action,
+            "setup_sequence_status": setup_status,
+            "timeframe_context": timeframe_context,
+            "recent_structure_events": structure_context,
+            "recent_5m_fvgs": fvg_context,
+            "signal_reasons": signal_reasons,
+            "analysis_context_available": analysis is not None,
+        })
+
+    by_direction = {}
+    for label in ("BUY", "SELL"):
+        side = [item for item in details if item["direction"] == label]
+        def med(field):
+            values = [item[field] for item in side if item[field] is not None]
+            return median(values) if values else None
+        by_direction[label] = {
+            "trades": len(side),
+            "trades_with_analysis_context": sum(item["analysis_context_available"] for item in side),
+            "median_stop_distance_atr": med("stop_distance_atr"),
+            "median_mfe_r": med("maximum_favourable_excursion_r"),
+            "median_mae_r": med("maximum_adverse_excursion_r"),
+            "median_bars_held": med("bars_held"),
+            "median_costs_r": med("costs_r_multiple"),
+        }
+    return {
+        "method": (
+            "OHLC-based MFE/MAE from the next-candle entry through the recorded exit candle. "
+            "Intrabar path is unknown; simulator stop-first handling is unchanged. "
+            "Indicator context is the closed-candle analysis snapshot at signal_time."
+        ),
+        "by_direction": by_direction,
+        "trades": details,
+    }
+
+
+def summarize_directional_variant(
+    result, *, candles=None, analysis_cache=None, include_trade_details=False
+) -> dict:
     """Summarize both price directions in R units, not account dollars."""
     folds = []
     trades = []
@@ -149,7 +280,7 @@ def summarize_directional_variant(result) -> dict:
         fold_drawdowns_r.append(drawdown_r)
     max_drawdown_r = max(fold_drawdowns_r, default=0.0)
 
-    return {
+    summary = {
         "name": result.name,
         "sample_status": result.sample_status,
         "fold_count": result.fold_count,
@@ -168,6 +299,11 @@ def summarize_directional_variant(result) -> dict:
         "max_drawdown_r": max_drawdown_r,
         "folds": folds,
     }
+    if include_trade_details and candles is not None and analysis_cache is not None:
+        summary["trade_context_diagnostics"] = _trade_context_diagnostics(
+            ordered, candles, analysis_cache
+        )
+    return summary
 
 
 def main() -> None:
@@ -297,7 +433,18 @@ def main() -> None:
                 "commission_fraction_per_side": commission,
                 "assumption_note": "Illustrative cost stress, not a verified Bitfinex quote.",
             },
-            "variants": [summarize_directional_variant(item) for item in directional_report.variants],
+            "variants": [
+                summarize_directional_variant(
+                    item,
+                    candles=datasets["5m"].candles,
+                    analysis_cache=shared_analysis_cache,
+                    include_trade_details=(
+                        scenario_name == "frictionless_reference"
+                        and item.name == "sm_optional_score_70_tp2_2r"
+                    ),
+                )
+                for item in directional_report.variants
+            ],
         })
 
     analyses = tuple(shared_analysis_cache.values())

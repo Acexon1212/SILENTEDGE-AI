@@ -52,20 +52,60 @@ Thus the 38 confirmed sequence states reduce to 36 directional signals because t
 
 The setup-sequence counters sum to 25,921, while the test window contains 25,920 candles. The generation helper admits a decision at exactly `test_start` (`decision_time < decision_start_time` is the skip condition), but the walk-forward fold later excludes a setup at exactly that boundary (`test_start < setup.signal_time`). The cached analysis diagnostics can therefore include one leading boundary snapshot that is not part of the fold's candidate/trade sample. This explains the one-count offset; it does not imply 37 missing candles.
 
-## What remains open: 36 proposed setups versus 23 trades
+## Completed setup-to-trade reconciliation
 
-The old report does not record why each setup failed to become a trade. The 13-count difference must not be assigned to specific causes without evidence. Plausible simulator outcomes include short setups being skipped in spot-only mode, a position already occupying the entry candle, missing entry candles, or invalid entry relative to stop/target. The new audit records an explicit reason for each submitted setup so the rerun can determine the actual breakdown.
+The completed audit workflow is [run 48975850135](https://github.com/Acexon1212/SILENTEDGE-AI/actions/runs/48975850135). It used the same Bitfinex archive and 90-day / 25,920-candle test window. In the frictionless $10 spot scenario, all 36 setup rows reconcile to 23 trades and 13 explicit skips:
 
-The simulator also sizes from a nominal risk budget, then caps quantity at available cash in spot-only mode. The trade's legacy `r_multiple` is net PnL divided by the nominal risk budget. The new audit additionally records the modeled stop risk after the cash cap and an effective R based on that adjusted risk. These are explanatory fields only; the risk limit remains 1% per trade and the daily drawdown limit remains 2%.
+| Outcome | Count | Explanation |
+|---|---:|---|
+| `TRADE_RECORDED` | 23 | Executed trades |
+| `SHORT_SKIPPED_SPOT_ONLY` | 11 | Short setups are intentionally not executed in the long-only spot simulator |
+| `POSITION_ALREADY_OPEN` | 1 | A prior position occupied the next entry candle |
+| `NO_ENTRY_CANDLE` | 1 | The setup was at the end of the available test data and had no next entry candle |
+| **Total** | **36** | **36 audit rows; 23 executed + 13 skipped** |
 
-## Next validation gate
+No setup rows are missing. In the high-cost stress case, one additional BUY setup was blocked by the existing daily drawdown guard; that is a different scenario, not part of the frictionless 13-skip breakdown.
 
-The isolated audit branch runs the exact 90-day source comparison against the same archived dataset, with the final holdout and embargo still excluded. The output must satisfy:
+## Completed trade-ledger reconciliation
 
-1. One audit row for every proposed setup.
-2. Executed setup audit rows equal recorded trades.
-3. Trade-ledger net PnL equals fold equity changes within floating-point tolerance.
-4. Per-trade nominal and cash-cap-adjusted stop risk are both visible.
-5. The frictionless $10 setup/trade/performance metrics reproduce the source run within small numeric tolerance.
+For the frictionless $10 scenario:
 
-Only after that rerun completes can the 13 unexecuted setups be attributed conclusively. No strategy change is supported by this audit.
+| Measure | Result |
+|---|---:|
+| Net PnL from trade ledger | -$0.1261009074 |
+| Net PnL from fold equity changes | -$0.1261009074 |
+| Reconciliation delta | approximately -$2.55e-15 |
+| Sum of nominal R | -1.2581274437 R |
+| Mean nominal R per trade | -0.0547011932 R |
+| Mean fold expectancy across 90 folds | -0.0096371352 R |
+| Sum of effective R using cash-adjusted stop risk | -9.8069092533 R |
+
+The PnL ledger reconciles to fold equity changes within floating-point tolerance. The mean fold expectancy and mean trade expectancy differ because the former weights each fold equally and includes zero-trade folds, while the latter weights each executed trade equally.
+
+### Important risk-denominator finding
+
+All 23 frictionless $10 trades were cash-capped by the long-only spot simulator. Their nominal risk budgets summed to $2.29797, while the modeled stop risk after the cash cap summed to only $0.51337 (about 22.3% of the nominal budget). The existing `r_multiple` denominator is the nominal risk budget, not the smaller modeled stop risk after cash capping.
+
+This does not change the recorded dollar PnL or indicate that the 1% risk ceiling was exceeded; the cash cap reduced position size. It does mean that the old R statistics are **nominal-budget R**, not realized modeled-stop-risk R. Both are now reported separately. For future comparisons, do not describe the nominal R figure as actual stop-risk-normalized performance.
+
+## Cost sensitivity and evidence status
+
+For the same $10 initial balance and 23-trade baseline policy:
+
+| Scenario | Net PnL | Profit factor | Win rate |
+|---|---:|---:|---:|
+| Frictionless reference | -$0.1261 | 0.6535 | 21.74% |
+| Low-cost stress | -$0.4761 | 0.2620 | 17.39% |
+| Medium-cost stress | -$0.8786 | 0.1056 | 13.04% |
+| High-cost stress | -$1.2687 | 0.0083 | 8.70% |
+
+Cost inputs are illustrative stress assumptions, not verified Bitfinex fees, spreads or fills. The candidate remains `INSUFFICIENT_SAMPLE`; this is not evidence of a repeatable profitable edge.
+
+## Validation and reserved data
+
+- The audit comparison workflow completed successfully, including the identical archive download, research-audit run, unchanged foundation run and artifact upload.
+- The audit branch's Python tests and Ruff check passed in [CI run 48976027263](https://github.com/Acexon1212/SILENTEDGE-AI/actions/runs/48976027263).
+- The final 30-day holdout (8,640 five-minute candles) and one-day embargo (288 five-minute candles) remain `RESERVED_UNTOUCHED_NOT_EVALUATED`.
+- No strategy thresholds, entries, exits, risk controls or production behavior were changed.
+
+The setup and PnL reconciliation questions are now answered. The remaining research limitation is statistical: 23 executed trades are insufficient to establish an edge, and the holdout must remain untouched until the research protocol authorizes a final evaluation.

@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from itertools import combinations
 from math import isfinite, log
-from dataclasses import dataclass
 
 from silent_edge_ai.models import Candle
 

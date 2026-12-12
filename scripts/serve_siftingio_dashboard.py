@@ -193,7 +193,9 @@ class DashboardState:
                         (now - (rows[-1].timestamp + TIMEFRAME_DELTAS[timeframe])).total_seconds(),
                     ),
                     "freshness": (
-                        "FRESH"
+                        "MARKET_CLOSED"
+                        if getattr(analysis, "market_status", None) == "CLOSED"
+                        else "FRESH"
                         if (now - (rows[-1].timestamp + TIMEFRAME_DELTAS[timeframe])).total_seconds()
                         <= max(90.0, 2.0 * TIMEFRAME_DELTAS[timeframe].total_seconds())
                         else "STALE"

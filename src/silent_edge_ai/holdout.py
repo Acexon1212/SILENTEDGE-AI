@@ -7,10 +7,10 @@ access control: the original archive files must still be stored securely.
 from __future__ import annotations
 
 import hashlib
-from itertools import pairwise
 import json
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 
 from silent_edge_ai.archive import TIMEFRAME_MINUTES
 from silent_edge_ai.archive_manager import HistoricalDataset

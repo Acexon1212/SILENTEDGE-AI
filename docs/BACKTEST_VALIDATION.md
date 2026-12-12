@@ -53,18 +53,20 @@ The development candidate now applies these closed-candle conditions:
    contributions rather than two copies of the same vote.
 3. A recent 15m candle must pull back to the EMA20 area within 0.25 ATR and
    close back on the trend side of both EMA20 and EMA50 with a directional
-   body.
-4. A 5m candle must close beyond a confirmed local swing in the trend
-   direction after the 15m pullback. A break alone is not an entry.
-5. Within the next three closed 5m candles, price must retest the broken swing
-   level within 0.15 of 5m ATR and close back beyond it in the trend
-   direction. A failed break, stale event, or missing retest remains WAIT.
-6. The proposed stop is placed beyond the retest candle extreme with a 0.10
-   ATR buffer. Existing stop-distance validation and 1R/2R research targets
-   still apply. Entry is evaluated at the next available 5m candle.
+   body. This is unchanged in the current experiment.
+4. The latest closed 5m candle must close beyond a confirmed local swing in
+   the trend direction after the 15m pullback. A BOS/CHoCH from an earlier
+   candle is not accepted as a delayed entry.
+5. Entry is evaluated at the next available 5m candle, after the break
+   candle has closed. The proposed stop is placed beyond that 5m break
+   candle's extreme with a 0.10 ATR buffer. Existing stop-distance validation
+   and 1R/2R research targets still apply.
+6. A strict retest-and-reclaim mode remains available inside the strategy
+   helper as a unit-tested control, but is not the default development
+   candidate in this revision.
 
 This is a research candidate informed by discretionary EMA-pullback and
-structure-retest practices. It is not a proven edge. ADX/DMI, volume,
+structure-break practices. It is not a proven edge. ADX/DMI, volume,
 liquidity sweeps, displacement, FVG and premium/discount remain context and
 are not mandatory gates for this strategy.
 

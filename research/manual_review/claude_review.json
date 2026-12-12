@@ -1,0 +1,15 @@
+{
+  "reviewer": "claude",
+  "packet_id": "ba9ee44a262b82c126ba59e992189edb2c5b6b0fc954b0fb770a7b6c530fa5da",
+  "assessment": "insufficient_evidence",
+  "confidence": 0,
+  "key_findings": [],
+  "risk_notes": [],
+  "falsifiable_checks": [],
+  "strategy_notes": {
+    "trend_pullback_continuation": "",
+    "liquidity_sweep_reversal": "",
+    "range_rejection": ""
+  },
+  "control_integrity": "not_assessed"
+}

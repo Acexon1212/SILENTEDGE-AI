@@ -1,6 +1,6 @@
 # BTC/USD Research Reconciliation Audit
 
-**Status:** historical report arithmetic reconciled; setup-to-trade attribution pending the instrumented 90-day rerun.  
+**Status:** setup-to-trade and trade-ledger reconciliations completed; long-only and synthetic bidirectional results reviewed. No repeatable edge established.  
 **Scope:** research only. No strategy thresholds, entries, exits, risk limits, live connections, or execution behavior are changed.  
 **Data boundary:** the archived final 30-day holdout and one-day embargo remain reserved and are not passed to the selection/backtest workflow.
 
@@ -101,6 +101,42 @@ For the same $10 initial balance and 23-trade baseline policy:
 
 Cost inputs are illustrative stress assumptions, not verified Bitfinex fees, spreads or fills. The candidate remains `INSUFFICIENT_SAMPLE`; this is not evidence of a repeatable profitable edge.
 
+## Complete directional price-path evaluation
+
+The same completed comparison artifact also contains a separate bidirectional research pass. It runs the existing BUY and SELL setup paths symmetrically with `spot_only_cash=False`, so the 11 short setups are no longer silently omitted from this *price-path* evaluation. This is not merged into the long-only spot results above.
+
+For the baseline policy, frictionless reference:
+
+| Measure | Result |
+|---|---:|
+| Executed directional trades | 34 |
+| BUY trades | 23 |
+| SELL trades | 11 |
+| Win rate | 20.59% |
+| R profit factor | 0.4786 |
+| Mean R per trade | -0.39955 R |
+| Sum of R | -13.5847 R |
+| Positive folds | 4 / 90 |
+| BUY expectancy | -0.49313 R across 23 trades |
+| SELL expectancy | -0.20387 R across 11 trades |
+
+The directional pass therefore does not reveal a hidden short-side edge. SELL results are less negative than BUY results in this small sample, but 11 trades are not enough to establish a separate short strategy.
+
+The same baseline directional policy under the illustrative cost stresses produced:
+
+| Scenario | Trades | Mean R/trade | R profit factor | Positive folds |
+|---|---:|---:|---:|---:|
+| Frictionless | 34 | -0.3995 | 0.4786 | 4 / 90 |
+| Low cost | 33 | -0.7013 | 0.0984 | 1 / 90 |
+| Medium cost | 32 | -0.8098 | 0.0238 | 0 / 90 |
+| High cost | 31 | -0.8429 | 0.0059 | 0 / 90 |
+
+An exit-only challenger that moved the stop to breakeven after +1R improved the frictionless mean from -0.3995R to -0.3726R, but remained negative and did not change the trade count. Under the nonzero cost scenarios it did not improve the aggregate result.
+
+**Execution boundary:** this bidirectional pass is explicitly labelled synthetic price-path R research. It does not model borrow availability, margin requirements, funding, liquidation, venue-specific short constraints, or verified live execution. The cost scenarios remain illustrative. It must not be described as a futures or margin backtest.
+
+**Research conclusion:** the 11 omitted SELL setups were not the reason the long-only candidate looked weak. When both directions are evaluated, the baseline remains negative before costs and deteriorates sharply under cost stress. No current evidence supports relaxing filters, enabling live trading, or claiming a repeatable edge.
+
 ## Validation and reserved data
 
 - The audit comparison workflow completed successfully, including the identical archive download, research-audit run, unchanged foundation run and artifact upload.
@@ -108,4 +144,4 @@ Cost inputs are illustrative stress assumptions, not verified Bitfinex fees, spr
 - The final 30-day holdout (8,640 five-minute candles) and one-day embargo (288 five-minute candles) remain `RESERVED_UNTOUCHED_NOT_EVALUATED`.
 - No strategy thresholds, entries, exits, risk controls or production behavior were changed.
 
-The setup and PnL reconciliation questions are now answered. The remaining research limitation is statistical: 23 executed trades are insufficient to establish an edge, and the holdout must remain untouched until the research protocol authorizes a final evaluation.
+The setup and PnL reconciliation questions are answered, and the separate bidirectional price-path pass has also been reviewed. The evidence is negative but still limited: 34 directional trades are insufficient to establish a durable edge, and the holdout must remain untouched until the research protocol authorizes a final evaluation.

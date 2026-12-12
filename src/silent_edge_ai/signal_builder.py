@@ -49,6 +49,8 @@ class RuleCondition:
     direction: str | None = None
 
     def __post_init__(self) -> None:
+        if not all(isinstance(item, str) for item in (self.source, self.timeframe, self.operator)):
+            raise ValueError("Condition source, timeframe and operator must be strings")
         if self.timeframe not in SUPPORTED_TIMEFRAMES:
             raise ValueError(f"Unsupported timeframe: {self.timeframe}")
         if self.source == "indicator":
@@ -56,7 +58,11 @@ class RuleCondition:
                 raise ValueError(f"Unsupported indicator field: {self.field}")
             if self.operator not in COMPARISON_OPERATORS:
                 raise ValueError(f"Unsupported comparison operator: {self.operator}")
-            if self.value is None or isinstance(self.value, bool) or not isfinite(self.value):
+            if (
+                not isinstance(self.value, (int, float))
+                or isinstance(self.value, bool)
+                or not isfinite(float(self.value))
+            ):
                 raise ValueError("Indicator conditions require a finite numeric value")
             if self.event is not None or self.direction is not None:
                 raise ValueError("Indicator conditions cannot contain structure-event fields")
@@ -109,8 +115,10 @@ class RuleGroup:
     def __post_init__(self) -> None:
         if self.logic not in {"ALL", "ANY"}:
             raise ValueError("Rule-group logic must be ALL or ANY")
-        if not self.conditions:
-            raise ValueError("Rule groups must contain at least one condition")
+        if not isinstance(self.conditions, tuple) or not self.conditions:
+            raise ValueError("Rule groups must contain a non-empty tuple of conditions")
+        if not all(isinstance(item, (RuleCondition, RuleGroup)) for item in self.conditions):
+            raise ValueError("Rule groups may contain only conditions or nested groups")
 
     @classmethod
     def from_mapping(cls, raw: Mapping) -> RuleGroup:
@@ -150,12 +158,14 @@ class SignalRule:
     group: RuleGroup
 
     def __post_init__(self) -> None:
-        if not self.rule_id.strip():
-            raise ValueError("Rule id cannot be blank")
-        if not self.name.strip():
-            raise ValueError("Rule name cannot be blank")
-        if self.direction not in DIRECTIONS:
+        if not isinstance(self.rule_id, str) or not self.rule_id.strip():
+            raise ValueError("Rule id must be a non-empty string")
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("Rule name must be a non-empty string")
+        if not isinstance(self.direction, str) or self.direction not in DIRECTIONS:
             raise ValueError("Rule direction must be BUY or SELL")
+        if not isinstance(self.group, RuleGroup):
+            raise ValueError("Signal rule requires a valid rule group")
 
     @classmethod
     def from_mapping(cls, raw: Mapping) -> SignalRule:
@@ -188,12 +198,14 @@ class SignalBuilderConfig:
     version: int = 1
 
     def __post_init__(self) -> None:
-        if self.version != 1:
-            raise ValueError("Only Signal Builder config version 1 is supported")
-        if not self.name.strip():
-            raise ValueError("Signal Builder config name cannot be blank")
-        if not self.rules:
-            raise ValueError("Signal Builder config must contain at least one rule")
+        if not isinstance(self.version, int) or isinstance(self.version, bool) or self.version != 1:
+            raise ValueError("Only integer Signal Builder config version 1 is supported")
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("Signal Builder config name must be a non-empty string")
+        if not isinstance(self.rules, tuple) or not self.rules:
+            raise ValueError("Signal Builder config must contain a non-empty tuple of rules")
+        if not all(isinstance(rule, SignalRule) for rule in self.rules):
+            raise ValueError("Signal Builder config contains an invalid rule")
         identifiers = [rule.rule_id for rule in self.rules]
         if len(set(identifiers)) != len(identifiers):
             raise ValueError("Signal rule ids must be unique")
@@ -273,7 +285,12 @@ def _evaluate_condition(condition: RuleCondition, analysis: object, path: str) -
     if condition.source == "indicator":
         timeframe = analysis.timeframes.get(condition.timeframe)
         observed = getattr(timeframe, condition.field, None) if timeframe is not None else None
-        if observed is None or isinstance(observed, bool) or not isinstance(observed, (int, float)):
+        if (
+            observed is None
+            or isinstance(observed, bool)
+            or not isinstance(observed, (int, float))
+            or not isfinite(float(observed))
+        ):
             return ConditionTrace(
                 path, condition.source, condition.timeframe,
                 f"{condition.field} {condition.operator} {condition.value}",

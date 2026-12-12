@@ -29,6 +29,32 @@ CRYPTO_SYMBOLS = ("BTC/USD", "ETH/USD", "SOL/USD", "BTC/USDT", "ETH/USDT", "SOL/
 SYMBOLS = CRYPTO_SYMBOLS + FX_METAL_SYMBOLS
 
 
+def support_resistance_levels(swings: Any, last_close: float, *, limit: int = 3) -> dict[str, Any]:
+    """Return nearest confirmed swing-pivot supports and resistances.
+
+    Levels use only pivots already confirmed by right-side closed candles.
+    They are reference zones, not guaranteed reversal prices.
+    """
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+        raise ValueError("limit must be a positive integer")
+    supports = sorted({
+        float(item.price) for item in swings
+        if item.kind == "LOW" and 0 < item.price < last_close
+    }, reverse=True)[:limit]
+    resistances = sorted({
+        float(item.price) for item in swings
+        if item.kind == "HIGH" and item.price > last_close
+    })[:limit]
+    return {
+        "basis": "CONFIRMED_SWING_PIVOTS",
+        "last_close": last_close,
+        "supports": supports,
+        "resistances": resistances,
+        "nearest_support": supports[0] if supports else None,
+        "nearest_resistance": resistances[0] if resistances else None,
+    }
+
+
 def authorization_matches(header: str | None, username: str, password: str) -> bool:
     """Constant-time comparison for the dashboard's HTTP Basic credentials."""
     expected = "Basic " + base64.b64encode(
@@ -130,6 +156,9 @@ class DashboardState:
                      "confirmed_time": iso(item.confirmed_time)}
                     for item in structure.swings[-12:]
                 ],
+                "support_resistance": support_resistance_levels(
+                    structure.swings, histories[timeframe][-1].close,
+                ),
             }
         payload = {
             "symbol": symbol,

@@ -76,6 +76,18 @@ def test_invalid_config_and_chronology_are_rejected():
 
 
 
+def test_short_setup_can_reach_downside_target_in_directional_paper_mode():
+    data = candles([(100, 101, 99, 100), (100, 101, 95, 96), (96, 97, 90, 92)])
+    setup = BacktestSetup(data[0].timestamp, -1, 105, 92)
+
+    result = run_backtest(data, [setup], config())
+
+    assert len(result.trades) == 1
+    assert result.trades[0].direction == -1
+    assert result.trades[0].exit_reason == "TARGET"
+    assert result.trades[0].net_pnl > 0
+
+
 def test_spot_only_cash_mode_skips_short_setups():
     data = candles([(100, 101, 99, 100), (100, 101, 99, 100), (100, 101, 99, 100)])
     setup = BacktestSetup(data[0].timestamp, -1, 102, 98)

@@ -221,6 +221,30 @@ def _fvg_vote(
     return reactions[0] if reactions else None
 
 
+def _structural_stop(
+    structure: StructureAnalysis, direction: int | None, entry: float
+) -> float | None:
+    """Return the latest confirmed 5m swing on the protective side of entry.
+
+    The structure object is built only from the supplied closed 5m candles,
+    so its confirmed pivots are already causal. Do not compare their timestamps
+    with the open time of a different timeframe's candle.
+    """
+    if direction == 1:
+        valid = [
+            swing.price for swing in structure.swings
+            if swing.kind == "LOW" and swing.price < entry
+        ]
+    elif direction == -1:
+        valid = [
+            swing.price for swing in structure.swings
+            if swing.kind == "HIGH" and swing.price > entry
+        ]
+    else:
+        return None
+    return valid[-1] if valid else None
+
+
 def _trend_pullback_setup_vote(
     *,
     context_direction: int | None,
@@ -529,23 +553,7 @@ def analyze_market(
 
     entry = five_minute.latest_close
     atr_value = five_minute.atr
-    structure_stop = None
-    if structure_vote == 1:
-        lows = [
-            swing.price for swing in structure_5m.swings
-            if swing.kind == "LOW" and swing.confirmed_time <=
-            candles_by_timeframe["15m"][-1].timestamp
-        ]
-        valid_lows = [price for price in lows if price < entry]
-        structure_stop = valid_lows[-1] if valid_lows else None
-    elif structure_vote == -1:
-        highs = [
-            swing.price for swing in structure_5m.swings
-            if swing.kind == "HIGH" and swing.confirmed_time <=
-            candles_by_timeframe["15m"][-1].timestamp
-        ]
-        valid_highs = [price for price in highs if price > entry]
-        structure_stop = valid_highs[-1] if valid_highs else None
+    structure_stop = _structural_stop(structure_5m, structure_vote, entry)
 
     signal = generate_signal(
         symbol=symbol,
@@ -626,19 +634,7 @@ def rescore_market_analysis(
     five_minute = analysis.timeframes["5m"]
     entry = five_minute.latest_close
     structure_vote = analysis.votes[EvidenceGroup.MARKET_STRUCTURE]
-    structure_stop = None
-    if structure_vote == 1:
-        valid_lows = [
-            swing.price for swing in analysis.structure_5m.swings
-            if swing.kind == "LOW" and swing.price < entry
-        ]
-        structure_stop = valid_lows[-1] if valid_lows else None
-    elif structure_vote == -1:
-        valid_highs = [
-            swing.price for swing in analysis.structure_5m.swings
-            if swing.kind == "HIGH" and swing.price > entry
-        ]
-        structure_stop = valid_highs[-1] if valid_highs else None
+    structure_stop = _structural_stop(analysis.structure_5m, structure_vote, entry)
     signal = generate_signal(
         symbol=analysis.symbol,
         category=analysis.category,

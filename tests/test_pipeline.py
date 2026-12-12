@@ -8,11 +8,14 @@ from silent_edge_ai.models import Candle
 from silent_edge_ai.pipeline import (
     _fvg_vote,
     _sequential_setup_vote,
+    _structural_stop,
     analyze_market,
     rescore_market_analysis,
 )
 from silent_edge_ai.signals import SIGNAL_CONFIGS, EvidenceGroup, SignalAction
-from silent_edge_ai.structure import FairValueGap, StructureAnalysis, StructureEvent
+from silent_edge_ai.structure import (
+    FairValueGap, StructureAnalysis, StructureEvent, SwingPoint,
+)
 
 
 def make_candles(count=220, *, rising=True):
@@ -312,3 +315,24 @@ def test_bearish_fvg_full_traversal_is_ignored():
         middle_candle_time=candles[1].timestamp,
     )
     assert _fvg_vote(candles, StructureAnalysis((), (), (gap,))) is None
+
+
+
+def test_structural_stop_uses_latest_confirmed_5m_swing_without_15m_timestamp_filter():
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    structure = StructureAnalysis(
+        swings=(
+            SwingPoint("LOW", 95.0, start, start, 0, 2),
+            SwingPoint("LOW", 97.0, start + timedelta(minutes=5),
+                       start + timedelta(minutes=15), 3, 5),
+            SwingPoint("HIGH", 105.0, start, start, 0, 2),
+            SwingPoint("HIGH", 103.0, start + timedelta(minutes=5),
+                       start + timedelta(minutes=15), 3, 5),
+        ),
+        events=(),
+        fair_value_gaps=(),
+    )
+
+    assert _structural_stop(structure, 1, 100.0) == 97.0
+    assert _structural_stop(structure, -1, 100.0) == 103.0
+    assert _structural_stop(structure, 0, 100.0) is None

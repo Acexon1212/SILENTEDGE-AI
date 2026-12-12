@@ -315,6 +315,23 @@ class DashboardState:
                 ),
             }
         now = datetime.now(UTC)
+        for analysis in analyses.values():
+            profiles = analysis.get("volume_profile")
+            if not isinstance(profiles, dict):
+                continue
+            for profile in profiles.values():
+                if not isinstance(profile, dict) or profile.get("status") != "READY":
+                    continue
+                try:
+                    last_trade = datetime.fromisoformat(profile["window_end"])
+                    if last_trade.tzinfo is None:
+                        raise ValueError("profile window_end must be timezone-aware")
+                    age = max(0.0, (now - last_trade.astimezone(UTC)).total_seconds())
+                    profile["age_seconds"] = age
+                    profile["freshness"] = "FRESH" if age <= 60.0 else "STALE"
+                except (KeyError, TypeError, ValueError):
+                    profile["age_seconds"] = None
+                    profile["freshness"] = "UNKNOWN"
         for symbol, tick in ticks.items():
             stamp = datetime.fromisoformat(tick["time"])
             tick["age_seconds"] = max(0.0, (now - stamp).total_seconds())

@@ -133,6 +133,8 @@ class KrakenPublicTradesClient:
                         for tick in parse_kraken_trade_message(raw):
                             self.latest_ticks[tick.symbol] = tick
                             self.volume_profile.add(tick)
+                            if self._status_callback:
+                                self._status_callback(f"Updated Kraken public trades for {tick.symbol}")
                             yield tick
             except asyncio.CancelledError:
                 raise

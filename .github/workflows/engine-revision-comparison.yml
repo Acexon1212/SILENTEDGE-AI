@@ -52,6 +52,7 @@ jobs:
         run: |
           git fetch origin foundation
           git worktree add /tmp/silent-edge-foundation origin/foundation
+          echo "FOUNDATION_SHA=$(git -C /tmp/silent-edge-foundation rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Install foundation engine dependencies
         run: python -m pip install -e "/tmp/silent-edge-foundation[dev]"
@@ -67,6 +68,7 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
 
           root = Path("data/research")
@@ -130,7 +132,7 @@ jobs:
               "test_days": sequential["test_days"],
               "test_candles": sequential["test_candles"],
               "archive_manifest": sequential["archive_manifest"],
-              "foundation_commit": "${{ github.event.before }}",
+              "foundation_commit": os.environ["FOUNDATION_SHA"],
               "sequential_commit": "${{ github.sha }}",
               "same_archive_verified": True,
               "same_test_window": True,

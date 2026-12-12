@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import importlib.util
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 from silent_edge_ai.models import Candle
 from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer
@@ -39,3 +40,80 @@ def test_dashboard_basic_auth_uses_expected_header():
     assert authorization_matches("Basic dXNlcjpwYXNz", "user", "pass")
     assert not authorization_matches("Basic dXNlcjpiYWQ=", "user", "pass")
     assert not authorization_matches(None, "user", "pass")
+
+
+
+def test_dashboard_snapshot_downgrades_stale_market_analysis_to_wait():
+    from scripts.serve_siftingio_dashboard import DashboardState
+
+    now = datetime.now(UTC)
+    stale_close = now - timedelta(minutes=12)
+    fresh_close = now - timedelta(minutes=12)
+    state = DashboardState()
+    state.analyses["BTC/USD"] = {
+        "analysis_time": now.isoformat(),
+        "market_status": "OPEN_24_7",
+        "timeframes": {
+            "5m": {"closed_at": stale_close.isoformat()},
+            "15m": {"closed_at": fresh_close.isoformat()},
+            "1h": {"closed_at": fresh_close.isoformat()},
+            "4h": {"closed_at": fresh_close.isoformat()},
+        },
+        "signal": {
+            "action": "BUY",
+            "strength": "STRONG",
+            "entry": 100.0,
+            "stop": 98.0,
+            "tp1": 104.0,
+            "tp2": 108.0,
+            "reasons": ["Original research reason"],
+        },
+    }
+
+    snapshot = state.snapshot(SimpleNamespace(latest_ticks={}))
+    analysis = snapshot["markets"]["BTC/USD"]["analysis"]
+
+    assert analysis["health"]["status"] == "STALE"
+    assert analysis["timeframes"]["5m"]["freshness"] == "STALE"
+    assert analysis["signal"]["action"] == "WAIT"
+    assert analysis["signal"]["strength"] == "NONE"
+    assert analysis["signal"]["entry"] is None
+    assert analysis["signal"]["stop"] is None
+    assert analysis["signal"]["tp1"] is None
+    assert analysis["signal"]["tp2"] is None
+    assert any("No fresh closed-candle update" in reason
+               for reason in analysis["signal"]["reasons"])
+    # Snapshot health checks must not mutate the server's stored analysis.
+    assert state.analyses["BTC/USD"]["signal"]["action"] == "BUY"
+
+
+def test_dashboard_snapshot_marks_closed_market_without_calling_it_stale():
+    from scripts.serve_siftingio_dashboard import DashboardState
+
+    old_close = (datetime.now(UTC) - timedelta(days=2)).isoformat()
+    state = DashboardState()
+    state.analyses["EUR/USD"] = {
+        "analysis_time": old_close,
+        "market_status": "CLOSED",
+        "timeframes": {
+            timeframe: {"closed_at": old_close}
+            for timeframe in ("5m", "15m", "1h", "4h")
+        },
+        "signal": {
+            "action": "BUY",
+            "strength": "STRONG",
+            "entry": 1.1,
+            "stop": 1.09,
+            "tp1": 1.12,
+            "tp2": 1.13,
+            "reasons": [],
+        },
+    }
+
+    snapshot = state.snapshot(SimpleNamespace(latest_ticks={}))
+    analysis = snapshot["markets"]["EUR/USD"]["analysis"]
+
+    assert analysis["health"]["status"] == "MARKET_CLOSED"
+    assert analysis["timeframes"]["5m"]["freshness"] == "MARKET_CLOSED"
+    assert analysis["signal"]["action"] == "WAIT"
+    assert analysis["signal"]["entry"] is None

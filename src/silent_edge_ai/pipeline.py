@@ -83,6 +83,7 @@ class MarketAnalysis:
     chart_patterns_by_timeframe: Mapping[str, tuple[str, ...]]
     liquidity_intelligence: LiquidityIntelligence
     setup_sequence_status: str
+    proposed_stop_price: float | None = None
 
 
 def _validate_series(candles: Sequence[Candle], timeframe: str) -> None:
@@ -94,16 +95,42 @@ def _validate_series(candles: Sequence[Candle], timeframe: str) -> None:
 
 
 def _direction(
-    candles: Sequence[Candle], periods: tuple[int, ...]
+    candles: Sequence[Candle],
+    periods: tuple[int, ...],
+    *,
+    require_price_and_slope: bool = False,
 ) -> int | None:
+    """Return EMA-stack direction, optionally requiring price and EMA20 follow-through."""
     closes = [candle.close for candle in candles]
-    values = [ema(closes, period)[-1] for period in periods]
+    series = [ema(closes, period) for period in periods]
+    values = [items[-1] for items in series]
     if any(value is None for value in values):
         return None
     numeric = [value for value in values if value is not None]
-    if all(left > right for left, right in itertools.pairwise(numeric)):
+    bullish_stack = all(left > right for left, right in itertools.pairwise(numeric))
+    bearish_stack = all(left < right for left, right in itertools.pairwise(numeric))
+    if not require_price_and_slope:
+        return 1 if bullish_stack else -1 if bearish_stack else 0
+    if len(closes) < 4 or series[0][-4] is None or series[0][-1] is None:
+        return None
+    fast_now = series[0][-1]
+    fast_prior = series[0][-4]
+    if bullish_stack and closes[-1] > fast_now and fast_now > fast_prior:
         return 1
-    if all(left < right for left, right in itertools.pairwise(numeric)):
+    if bearish_stack and closes[-1] < fast_now and fast_now < fast_prior:
+        return -1
+    return 0
+
+
+def _confirmed_swing_direction(structure: StructureAnalysis) -> int | None:
+    """Classify confirmed 4H structure from the last two highs and lows."""
+    highs = [swing.price for swing in structure.swings if swing.kind == "HIGH"]
+    lows = [swing.price for swing in structure.swings if swing.kind == "LOW"]
+    if len(highs) < 2 or len(lows) < 2:
+        return None
+    if highs[-1] > highs[-2] and lows[-1] > lows[-2]:
+        return 1
+    if highs[-1] < highs[-2] and lows[-1] < lows[-2]:
         return -1
     return 0
 
@@ -169,7 +196,11 @@ def _timeframe_evidence(
         bollinger_width=width,
         relative_volume=volume_ratio,
         session_vwap=vwap_value,
-        direction=_direction(candles, direction_periods),
+        direction=_direction(
+            candles,
+            direction_periods,
+            require_price_and_slope=timeframe in ("4h", "1h"),
+        ),
     )
 
 
@@ -251,26 +282,30 @@ def _trend_pullback_setup_vote(
     setup_candles: Sequence[Candle],
     confirmation: StructureAnalysis,
     confirmation_candles: Sequence[Candle],
+    confirmation_atr: float | None = None,
     ema_fast_period: int = 20,
     ema_slow_period: int = 50,
     atr_period: int = 14,
     pullback_lookback_bars: int = 4,
-    trigger_max_age_bars: int = 1,
+    trigger_max_age_bars: int = 3,
     touch_atr_tolerance: float = 0.25,
+    retest_atr_tolerance: float = 0.15,
 ) -> tuple[int | None, str]:
-    """Apply the Trend Pullback Continuation playbook to closed candles.
+    """Require a trend pullback, fresh 5m structure break, then a level retest.
 
-    4H/1H define direction before this helper is called. A recent 15m candle
-    must retrace to the EMA20 area and close back on the trend side of both
-    EMA20 and EMA50. A BOS/CHoCH on the latest closed 5m candle in that same
-    direction is the entry trigger. Older triggers are rejected to avoid
-    chasing a move confirmed several candles earlier. Liquidity sweeps and
-    displacement remain context, not mandatory gates.
+    4H/1H EMA trend and 4H swing structure define directional context. A recent
+    15m candle must retrace to EMA20 and close back on the trend side of EMA20
+    and EMA50. The 5m chart must then close beyond a confirmed local swing and
+    retest that broken level within a few bars. The latest retest candle must
+    reclaim the level in the trend direction. This avoids treating an old BOS
+    as a fresh entry and avoids entering directly after an extended break.
     """
     if context_direction not in (-1, 1):
-        return None, "WAIT: 4h and 1h trend are not aligned"
+        return None, "WAIT: higher-timeframe EMA trend and 4H swing structure are not aligned"
     if len(setup_candles) < max(ema_slow_period, atr_period) + 2:
         return None, "WAIT: insufficient 15m history for trend pullback"
+    if len(confirmation_candles) < 3 or confirmation_atr is None or confirmation_atr <= 0:
+        return None, "WAIT: insufficient 5m history or ATR for retest confirmation"
 
     closes = [row.close for row in setup_candles]
     highs = [row.high for row in setup_candles]
@@ -313,15 +348,41 @@ def _trend_pullback_setup_vote(
         setup_candles[pullback_index].timestamp + timedelta(minutes=15)
     )
     expected_direction = "BULLISH" if context_direction == 1 else "BEARISH"
+    latest_index = len(confirmation_candles) - 1
     triggers = [
         event for event in confirmation.events
         if event.kind in {"BOS", "CHOCH"}
         and event.direction == expected_direction
         and event.time >= pullback_closed_at
-        and event.candle_index >= len(confirmation_candles) - trigger_max_age_bars
+        and 1 <= latest_index - event.candle_index <= trigger_max_age_bars
     ]
     if not triggers:
-        return None, "WAIT: no 5m BOS/CHoCH after the 15m pullback"
+        return None, "WAIT: no fresh 5m BOS/CHoCH after the 15m pullback"
+
+    trigger = max(triggers, key=lambda event: event.candle_index)
+    latest = confirmation_candles[-1]
+    intervening = confirmation_candles[trigger.candle_index + 1:-1]
+    if context_direction == 1:
+        invalidated = any(row.close < trigger.price for row in intervening)
+        touched_level = (
+            trigger.price - retest_atr_tolerance * confirmation_atr
+            <= latest.low
+            <= trigger.price + retest_atr_tolerance * confirmation_atr
+        )
+        reclaimed = latest.close > trigger.price and latest.close > latest.open
+    else:
+        invalidated = any(row.close > trigger.price for row in intervening)
+        touched_level = (
+            trigger.price - retest_atr_tolerance * confirmation_atr
+            <= latest.high
+            <= trigger.price + retest_atr_tolerance * confirmation_atr
+        )
+        reclaimed = latest.close < trigger.price and latest.close < latest.open
+
+    if invalidated:
+        return None, "WAIT: 5m structure break failed before its retest"
+    if not touched_level or not reclaimed:
+        return None, "WAIT: waiting for a 5m retest and directional reclaim of the broken level"
 
     return context_direction, "TREND_PULLBACK_CONFIRMED"
 
@@ -357,16 +418,34 @@ def analyze_market(
         for timeframe in REQUIRED_TIMEFRAMES
     }
 
-    context_directions = (evidence["4h"].direction, evidence["1h"].direction)
-    if any(value is None for value in context_directions):
+    structures = {
+        timeframe: analyze_market_structure(
+            list(candles_by_timeframe[timeframe]),
+            atr_period=profile.atr_period,
+        )
+        for timeframe in REQUIRED_TIMEFRAMES
+    }
+    structure_4h = structures["4h"]
+    structure_1h = structures["1h"]
+    structure_15m = structures["15m"]
+    structure_5m = structures["5m"]
+    higher_timeframe_votes = (
+        evidence["4h"].direction,
+        evidence["1h"].direction,
+        _confirmed_swing_direction(structure_4h),
+    )
+    if any(value is None for value in higher_timeframe_votes):
         trend_vote = None
-    elif context_directions[0] == context_directions[1]:
-        trend_vote = context_directions[0]
+    elif higher_timeframe_votes[0] in (-1, 1) and all(
+        value == higher_timeframe_votes[0] for value in higher_timeframe_votes[1:]
+    ):
+        trend_vote = higher_timeframe_votes[0]
     else:
         trend_vote = 0
 
-    # 4H and 1H establish the directional bias. 15M is deliberately allowed
-    # to pull back against that bias, while 5M supplies the trigger.
+    # 4H/1H EMA position and slope establish the trend; confirmed 4H HH/HL
+    # or LH/LL structure is an independent market-structure check. The 15M
+    # pullback and 5M break/retest define the entry sequence.
     mtf_vote = trend_vote
 
     momentum_vote = _momentum_vote(evidence["15m"])
@@ -394,22 +473,12 @@ def analyze_market(
     else:
         volume_vote = 0
 
-    structures = {
-        timeframe: analyze_market_structure(
-            list(candles_by_timeframe[timeframe]),
-            atr_period=profile.atr_period,
-        )
-        for timeframe in REQUIRED_TIMEFRAMES
-    }
-    structure_4h = structures["4h"]
-    structure_1h = structures["1h"]
-    structure_15m = structures["15m"]
-    structure_5m = structures["5m"]
     structure_vote, setup_sequence_status = _trend_pullback_setup_vote(
         context_direction=trend_vote,
         setup_candles=candles_by_timeframe["15m"],
         confirmation=structure_5m,
         confirmation_candles=candles_by_timeframe["5m"],
+        confirmation_atr=evidence["5m"].atr,
         ema_fast_period=profile.ema_periods[0],
         ema_slow_period=profile.ema_periods[1],
         atr_period=profile.atr_period,
@@ -506,6 +575,17 @@ def analyze_market(
     entry = five_minute.latest_close
     atr_value = five_minute.atr
     structure_stop = _structural_stop(structure_5m, structure_vote, entry)
+    proposed_stop_price = None
+    if setup_sequence_status == "TREND_PULLBACK_CONFIRMED" and atr_value is not None:
+        # Anchor risk to the actual 5m retest candle, not an unrelated older
+        # pivot. A small ATR buffer avoids placing the stop exactly on its wick.
+        retest_candle = five_minute_candles[-1] if "five_minute_candles" in locals() else candles_by_timeframe["5m"][-1]
+        buffer = atr_value * 0.10
+        proposed_stop_price = (
+            retest_candle.low - buffer
+            if structure_vote == 1 else retest_candle.high + buffer
+        )
+        structure_stop = proposed_stop_price
 
     signal = generate_signal(
         symbol=symbol,
@@ -574,6 +654,7 @@ def analyze_market(
         },
         liquidity_intelligence=liquidity_metrics,
         setup_sequence_status=setup_sequence_status,
+        proposed_stop_price=proposed_stop_price,
     )
 
 
@@ -586,7 +667,11 @@ def rescore_market_analysis(
     five_minute = analysis.timeframes["5m"]
     entry = five_minute.latest_close
     structure_vote = analysis.votes[EvidenceGroup.MARKET_STRUCTURE]
-    structure_stop = _structural_stop(analysis.structure_5m, structure_vote, entry)
+    structure_stop = (
+        analysis.proposed_stop_price
+        if analysis.proposed_stop_price is not None
+        else _structural_stop(analysis.structure_5m, structure_vote, entry)
+    )
     signal = generate_signal(
         symbol=analysis.symbol,
         category=analysis.category,

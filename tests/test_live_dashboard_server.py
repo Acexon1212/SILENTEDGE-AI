@@ -191,3 +191,43 @@ def test_degraded_provider_forces_market_analysis_to_wait():
     assert analysis["health"]["status"] == "PROVIDER_DEGRADED"
     assert analysis["signal"]["action"] == "WAIT"
     assert analysis["signal"]["entry"] is None
+
+
+
+def test_stale_quote_forces_market_analysis_to_wait():
+    from scripts.serve_siftingio_dashboard import DashboardState
+
+    now = datetime.now(UTC)
+    close = now - timedelta(seconds=20)
+    old_quote = now - timedelta(minutes=3)
+    state = DashboardState()
+    state.set_provider_status("SiftingIO", "Authenticated tier=free")
+    state.ticks["EUR/USD"] = {
+        "price": 1.1,
+        "time": old_quote.isoformat(),
+        "source": "SiftingIO quote midpoint",
+    }
+    state.analyses["EUR/USD"] = {
+        "analysis_time": now.isoformat(),
+        "market_status": "OPEN_24_7",
+        "timeframes": {
+            timeframe: {"closed_at": close.isoformat()}
+            for timeframe in ("5m", "15m", "1h", "4h")
+        },
+        "signal": {
+            "action": "BUY",
+            "strength": "STRONG",
+            "entry": 1.1,
+            "stop": 1.09,
+            "tp1": 1.12,
+            "tp2": 1.13,
+            "reasons": [],
+        },
+    }
+
+    snapshot = state.snapshot(SimpleNamespace(latest_ticks={}))
+    analysis = snapshot["markets"]["EUR/USD"]["analysis"]
+
+    assert analysis["health"]["status"] == "STALE_QUOTE"
+    assert analysis["signal"]["action"] == "WAIT"
+    assert analysis["signal"]["entry"] is None

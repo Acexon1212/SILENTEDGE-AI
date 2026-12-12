@@ -82,9 +82,11 @@ optional embargo interval and a combinatorially symmetric cross-validation
 (CSCV) Probability of Backtest Overfitting diagnostic. CSCV requires aligned
 return series for every strategy and evaluates whether the strategy selected
 in-sample tends to rank below the median out of sample across combinatorial
-splits.
+splits. The comparison script now reports this diagnostic across its policy
+variants and breakeven challengers using independent daily-fold net returns.
 
-Neither helper has yet been applied to the existing BTC comparison. They do
-not retroactively turn prior experiments into an untouched holdout, and the
-PBO estimate is only as meaningful as the return series and experiment history
-supplied to it. A Deflated Sharpe Ratio implementation is not included yet.
+The current comparison must still finish before its PBO values can be reviewed.
+The helper does not retroactively turn prior experiments into an untouched
+holdout, and the PBO estimate is only as meaningful as the return series and
+experiment history supplied to it. A Deflated Sharpe Ratio implementation is
+not included yet.

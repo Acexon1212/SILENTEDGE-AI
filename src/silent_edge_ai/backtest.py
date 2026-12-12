@@ -30,6 +30,10 @@ class BacktestConfig:
     commission_fraction_per_side: float
     daily_drawdown_limit: float = 0.02
     spot_only_cash: bool = False
+    # Optional research exit rule: after this many initial R of favourable
+    # excursion, move the protective stop to entry for subsequent candles.
+    # None preserves the original fixed-stop behaviour.
+    breakeven_trigger_r: float | None = None
 
     def __post_init__(self) -> None:
         values = (
@@ -47,6 +51,10 @@ class BacktestConfig:
             raise ValueError("Execution costs cannot be negative")
         if not 0 < self.daily_drawdown_limit <= 1:
             raise ValueError("daily_drawdown_limit must be in (0, 1]")
+        if self.breakeven_trigger_r is not None and (
+            not isfinite(self.breakeven_trigger_r) or self.breakeven_trigger_r <= 0
+        ):
+            raise ValueError("breakeven_trigger_r must be a finite positive R multiple or None")
 
 
 @dataclass(frozen=True)
@@ -167,18 +175,21 @@ def run_backtest(
         exit_time = None
         exit_reason = ""
         exit_index = entry_index
+        initial_price_risk = abs(entry - setup.stop_price)
+        active_stop = setup.stop_price
+        breakeven_armed = False
         for index in range(entry_index, len(candles)):
             candle = candles[index]
             if setup.direction == 1:
-                stop_hit = candle.low <= setup.stop_price
+                stop_hit = candle.low <= active_stop
                 target_hit = candle.high >= setup.target_price
-                stop_reference = min(candle.open, setup.stop_price)
-                stop_gap = candle.open <= setup.stop_price
+                stop_reference = min(candle.open, active_stop)
+                stop_gap = candle.open <= active_stop
             else:
-                stop_hit = candle.high >= setup.stop_price
+                stop_hit = candle.high >= active_stop
                 target_hit = candle.low <= setup.target_price
-                stop_reference = max(candle.open, setup.stop_price)
-                stop_gap = candle.open >= setup.stop_price
+                stop_reference = max(candle.open, active_stop)
+                stop_gap = candle.open >= active_stop
             if stop_hit:
                 adverse = stop_reference * config.slippage_fraction
                 exit_price = (
@@ -186,10 +197,13 @@ def run_backtest(
                     if setup.direction == 1
                     else stop_reference + half_spread + adverse
                 )
-                exit_reason = (
-                    "STOP_GAP" if stop_gap
-                    else "STOP (pessimistic same-candle ordering)"
-                )
+                if breakeven_armed:
+                    exit_reason = "BREAKEVEN_GAP" if stop_gap else "BREAKEVEN_STOP"
+                else:
+                    exit_reason = (
+                        "STOP_GAP" if stop_gap
+                        else "STOP (pessimistic same-candle ordering)"
+                    )
             elif target_hit:
                 adverse = setup.target_price * config.slippage_fraction
                 exit_price = (
@@ -202,6 +216,20 @@ def run_backtest(
                 exit_time = candle.timestamp
                 exit_index = index
                 break
+
+            # OHLC cannot reveal whether the high or low came first. A newly
+            # armed breakeven stop therefore becomes active only next candle.
+            trigger_r = config.breakeven_trigger_r
+            if trigger_r is not None and not breakeven_armed:
+                trigger_price = entry + setup.direction * initial_price_risk * trigger_r
+                reached_trigger = (
+                    candle.high >= trigger_price
+                    if setup.direction == 1
+                    else candle.low <= trigger_price
+                )
+                if reached_trigger:
+                    active_stop = entry
+                    breakeven_armed = True
 
         if exit_price is None:
             final_candle = candles[-1]

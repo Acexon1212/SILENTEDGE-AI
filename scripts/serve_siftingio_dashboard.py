@@ -21,12 +21,19 @@ from silent_edge_ai.kraken_live_analysis import KrakenLiveAnalyzer
 from silent_edge_ai.okx_live_analysis import OKXLiveAnalyzer
 from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer
 from silent_edge_ai.siftingio_live_market_data import SiftingIOLiveClient
+from silent_edge_ai.support_resistance import analyze_support_resistance
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML_PATH = ROOT / "dashboard" / "live.html"
 FX_METAL_SYMBOLS = ("EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD", "XAG/USD")
 CRYPTO_SYMBOLS = ("BTC/USD", "ETH/USD", "SOL/USD", "BTC/USDT", "ETH/USDT", "SOL/USDT")
 SYMBOLS = CRYPTO_SYMBOLS + FX_METAL_SYMBOLS
+TIMEFRAME_DELTAS = {
+    "5m": timedelta(minutes=5),
+    "15m": timedelta(minutes=15),
+    "1h": timedelta(hours=1),
+    "4h": timedelta(hours=4),
+}
 
 
 def authorization_matches(header: str | None, username: str, password: str) -> bool:
@@ -43,6 +50,19 @@ def iso(value: datetime | None) -> str | None:
 
 def enum_value(value: Any) -> Any:
     return value.value if isinstance(value, Enum) else value
+
+
+def _price_level_payload(level: Any) -> dict[str, Any]:
+    """Serialize a confirmed swing level without losing its provenance."""
+    return {
+        "side": level.side,
+        "price": level.price,
+        "pivot_time": iso(level.pivot_time),
+        "confirmed_time": iso(level.confirmed_time),
+        "age_bars": level.age_bars,
+        "distance_percent": level.distance_percent,
+        "status": level.status,
+    }
 
 
 def _fvg_status(gap: Any, candles: list[Any]) -> str:
@@ -96,6 +116,7 @@ class DashboardState:
     def update(self, analyzer: SiftingIOLiveAnalyzer, symbol: str, analysis: Any) -> None:
         histories = analyzer.history_snapshot(symbol)
         signal = analysis.signal
+        now = datetime.now(UTC)
         structures: dict[str, Any] = {}
         for timeframe, structure in (
             ("4h", analysis.structure_4h),
@@ -103,7 +124,20 @@ class DashboardState:
             ("15m", analysis.structure_15m),
             ("5m", analysis.structure_5m),
         ):
+            level_analysis = analyze_support_resistance(
+                candles=histories[timeframe],
+                structure=structure,
+                timeframe=timeframe,
+            )
             structures[timeframe] = {
+                "support_resistance": {
+                    "timeframe": level_analysis.timeframe,
+                    "reference_close": level_analysis.reference_close,
+                    "support": [_price_level_payload(item) for item in level_analysis.support],
+                    "resistance": [_price_level_payload(item) for item in level_analysis.resistance],
+                    "swept": [_price_level_payload(item) for item in level_analysis.swept],
+                    "broken": [_price_level_payload(item) for item in level_analysis.broken],
+                },
                 "events": [
                     {"kind": item.kind, "direction": item.direction, "price": item.price,
                      "time": iso(item.time)}
@@ -133,7 +167,7 @@ class DashboardState:
             }
         payload = {
             "symbol": symbol,
-            "analysis_time": iso(datetime.now(UTC)),
+            "analysis_time": iso(now),
             "candle_time": iso(analysis.timeframes["5m"].timestamp)
             if hasattr(analysis.timeframes["5m"], "timestamp") else iso(histories["5m"][-1].timestamp),
             "initial": bool(getattr(analysis, "initial", False)),
@@ -153,6 +187,17 @@ class DashboardState:
             "timeframes": {
                 timeframe: {
                     "timestamp": iso(rows[-1].timestamp),
+                    "closed_at": iso(rows[-1].timestamp + TIMEFRAME_DELTAS[timeframe]),
+                    "close_age_seconds": max(
+                        0.0,
+                        (now - (rows[-1].timestamp + TIMEFRAME_DELTAS[timeframe])).total_seconds(),
+                    ),
+                    "freshness": (
+                        "FRESH"
+                        if (now - (rows[-1].timestamp + TIMEFRAME_DELTAS[timeframe])).total_seconds()
+                        <= max(90.0, 2.0 * TIMEFRAME_DELTAS[timeframe].total_seconds())
+                        else "STALE"
+                    ),
                     "count": len(rows),
                     "close": rows[-1].close,
                     "ema20": analysis.timeframes[timeframe].ema_20,

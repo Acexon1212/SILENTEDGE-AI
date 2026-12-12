@@ -1,15 +1,36 @@
 {
   "reviewer": "claude",
   "packet_id": "ba9ee44a262b82c126ba59e992189edb2c5b6b0fc954b0fb770a7b6c530fa5da",
-  "assessment": "insufficient_evidence",
+  "assessment": "flags_research_issue",
   "confidence": 0,
-  "key_findings": [],
-  "risk_notes": [],
-  "falsifiable_checks": [],
+  "key_findings": [
+    "The packet does not prove candidate and baseline used identical fold boundaries, decision timestamps, warm-up windows or setup identity; setup overlap is unreported.",
+    "Look-ahead freedom is unverified for higher-timeframe close alignment, pivot confirmation lag, EMA/ATR warm-up and next-5m-candle fill convention.",
+    "The 22,585 combined wait count may reflect first-failing-gate attribution and correlated price-derived conditions; it does not establish which gate dominates independently.",
+    "36 setups and 23 trades remain too few to infer edge; the 13 setups not traded need explicit disposition reasons.",
+    "Numeric reconciliation issue: candidate mean fold expectancy multiplied by 90 is approximately -0.86733R. If one R were exactly $0.10, that would imply about -$0.0867, not the reported -$0.1261. The actual sizing/PnL conversion is not specified, so this is an apparent gap requiring a trade-level ledger, not proof of an arithmetic error.",
+    "Wait reason counts total 25,883, leaving 37 of 25,920 candles outside those reported categories; confirmed events are 38 while candidate setups are 36. Definitions and event accounting need reconciliation.",
+    "Claude's source response states the review template was not supplied; its fields have been mapped into the required schema. Confidence was not supplied; 0.0 is a schema placeholder, not an inferred confidence score."
+  ],
+  "risk_notes": [
+    "Without trade-level records, the expectancy/PnL conversion, trade sizing, fees, stop distances and 13 setup exclusions cannot be verified.",
+    "Profit factor under high illustrative costs is near zero; actual spread, fees, slippage and market impact are not verified.",
+    "The 90 daily folds may be serially dependent and should not be treated as 90 independent regimes.",
+    "The reserved holdout and embargo must remain unopened; the two other strategies remain unvalidated."
+  ],
+  "falsifiable_checks": [
+    "Compare exact fold boundaries, timestamps, candle indices, warm-up periods and setup overlap for candidate and baseline.",
+    "Recompute higher-timeframe features only from candles closed by each decision time; test pivot occurrence versus confirmation time and append-future-candles invariance.",
+    "Rebuild 4H/1H/15m series from the 5m archive and compare boundaries against native timeframe bars.",
+    "Reconcile every trade's entry, stop, exit, R, fees, position sizing and fold aggregation so trade-level R, expectancy and dollar PnL tie out.",
+    "Compute independent 4H EMA and swing gate pass rates plus their joint distribution, not only sequential wait reasons.",
+    "Use block-aware bootstrap/permutation confidence intervals on non-holdout fold results and run a time-shift placebo test.",
+    "Verify the reserved holdout and embargo were not read by any pipeline stage."
+  ],
   "strategy_notes": {
-    "trend_pullback_continuation": "",
-    "liquidity_sweep_reversal": "",
-    "range_rejection": ""
+    "trend_pullback_continuation": "The no-retest variant is not validated. Negative expectancy, low trade count and unresolved numeric/timestamp parity prevent a conclusion about edge. Do not relax EMA50 on this evidence.",
+    "liquidity_sweep_reversal": "Not evaluated by this experiment; no performance conclusion.",
+    "range_rejection": "Not evaluated by this experiment; no performance conclusion."
   },
-  "control_integrity": "not_assessed"
+  "control_integrity": "intact"
 }

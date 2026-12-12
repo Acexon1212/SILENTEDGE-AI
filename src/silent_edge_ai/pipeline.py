@@ -429,24 +429,33 @@ def analyze_market(
     structure_1h = structures["1h"]
     structure_15m = structures["15m"]
     structure_5m = structures["5m"]
-    higher_timeframe_votes = (
-        evidence["4h"].direction,
-        evidence["1h"].direction,
-        _confirmed_swing_direction(structure_4h),
-    )
-    if any(value is None for value in higher_timeframe_votes):
+    four_hour_structure_direction = _confirmed_swing_direction(structure_4h)
+    four_hour_direction = evidence["4h"].direction
+    one_hour_direction = evidence["1h"].direction
+    if four_hour_direction is None or four_hour_structure_direction is None:
         trend_vote = None
-    elif higher_timeframe_votes[0] in (-1, 1) and all(
-        value == higher_timeframe_votes[0] for value in higher_timeframe_votes[1:]
-    ):
-        trend_vote = higher_timeframe_votes[0]
+    elif four_hour_direction in (-1, 1) and four_hour_structure_direction == four_hour_direction:
+        trend_vote = four_hour_direction
     else:
         trend_vote = 0
 
-    # 4H/1H EMA position and slope establish the trend; confirmed 4H HH/HL
-    # or LH/LL structure is an independent market-structure check. The 15M
-    # pullback and 5M break/retest define the entry sequence.
-    mtf_vote = trend_vote
+    if trend_vote is None or one_hour_direction is None:
+        mtf_vote = None
+    elif trend_vote in (-1, 1) and one_hour_direction == trend_vote:
+        mtf_vote = one_hour_direction
+    else:
+        mtf_vote = 0
+
+    context_direction = (
+        trend_vote
+        if trend_vote in (-1, 1) and mtf_vote == trend_vote
+        else 0 if trend_vote is not None and mtf_vote is not None else None
+    )
+
+    # Keep the higher-timeframe contributions distinct: TREND represents 4H
+    # EMA position/slope confirmed by 4H swing structure; MULTI_TIMEFRAME is
+    # the independent 1H EMA position/slope alignment with that 4H direction.
+    # The 15M pullback and 5M break/retest define the entry sequence.
 
     momentum_vote = _momentum_vote(evidence["15m"])
     five_minute = evidence["5m"]
@@ -474,7 +483,7 @@ def analyze_market(
         volume_vote = 0
 
     structure_vote, setup_sequence_status = _trend_pullback_setup_vote(
-        context_direction=trend_vote,
+        context_direction=context_direction,
         setup_candles=candles_by_timeframe["15m"],
         confirmation=structure_5m,
         confirmation_candles=candles_by_timeframe["5m"],

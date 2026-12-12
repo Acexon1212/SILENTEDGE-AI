@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from silent_edge_ai.models import Candle
 from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer
 
+
 def test_live_dashboard_module_can_be_imported_without_starting_server():
     path = "scripts/serve_siftingio_dashboard.py"
     spec = importlib.util.spec_from_file_location("serve_siftingio_dashboard", path)

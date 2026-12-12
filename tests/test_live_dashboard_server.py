@@ -135,8 +135,8 @@ def test_provider_health_tracks_recovery_after_error():
 
 
 def test_dashboard_snapshot_marks_stale_quote_and_keeps_provider_health():
-    from silent_edge_ai.siftingio_live_market_data import TradeTick
     from scripts.serve_siftingio_dashboard import DashboardState
+    from silent_edge_ai.siftingio_live_market_data import TradeTick
 
     state = DashboardState()
     old = datetime.now(UTC) - timedelta(minutes=3)

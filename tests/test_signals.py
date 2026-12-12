@@ -63,21 +63,17 @@ def test_incomplete_evidence_forces_wait_without_inflating_score():
         entry_price=100,
         atr=2,
     )
-    assert result.buy_score == 36
+    assert result.buy_score == 65
     assert result.action == SignalAction.WAIT
-    assert result.data_coverage == 53
+    assert result.data_coverage == 92
 
 
-def test_70_point_signal_with_mandatory_groups_and_coverage():
-    votes = all_votes(0)
+def test_core_trend_pullback_groups_are_sufficient_without_smart_money():
+    votes = {group: None for group in DEFAULT_WEIGHTS}
     votes.update({
         G.TREND: 1,
-        G.MOMENTUM: 1,
-        G.VOLATILITY: 1,
         G.MARKET_STRUCTURE: 1,
         G.MULTI_TIMEFRAME: 1,
-        G.SESSION: 1,
-        G.CANDLESTICK: 1,
     })
     result = generate_signal(
         symbol="BTC/USD",
@@ -86,6 +82,35 @@ def test_70_point_signal_with_mandatory_groups_and_coverage():
         entry_price=100,
         atr=2,
     )
-    assert result.buy_score == 70
+    assert result.buy_score == 85
+    assert result.data_coverage == 85
     assert result.action == SignalAction.BUY
-    assert result.strength == SignalStrength.QUALIFIED
+    assert result.strength == SignalStrength.STRONG
+
+
+
+def test_structural_stop_wait_message_shows_precision_near_atr_limit():
+    result = generate_signal(
+        symbol="BTC/USD",
+        category=MarketCategory.CRYPTO,
+        votes=all_votes(1),
+        entry_price=100.0,
+        atr=1.0,
+        structure_stop=96.999,
+    )
+    assert result.action == SignalAction.WAIT
+    assert any("3.001 ATR; maximum 3.000 ATR" in reason for reason in result.reasons)
+
+
+def test_structural_stop_beyond_maximum_atr_distance_forces_wait():
+    result = generate_signal(
+        symbol="BTC/USD",
+        category=MarketCategory.CRYPTO,
+        votes=all_votes(1),
+        entry_price=100.0,
+        atr=2.0,
+        structure_stop=90.0,
+    )
+    assert result.action == SignalAction.WAIT
+    assert result.entry is None
+    assert any("structural stop is too far" in reason for reason in result.reasons)

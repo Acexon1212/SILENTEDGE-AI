@@ -33,6 +33,42 @@ def test_live_analyzer_history_snapshot_is_immutable_copy():
     assert len(snapshot["5m"]) == 1
 
 
+def test_support_resistance_uses_nearest_confirmed_swings_on_each_side_of_price():
+    from types import SimpleNamespace
+
+    from scripts.serve_siftingio_dashboard import support_resistance_levels
+
+    swings = [
+        SimpleNamespace(kind="LOW", price=95.0),
+        SimpleNamespace(kind="LOW", price=99.0),
+        SimpleNamespace(kind="LOW", price=97.0),
+        SimpleNamespace(kind="LOW", price=101.0),
+        SimpleNamespace(kind="HIGH", price=105.0),
+        SimpleNamespace(kind="HIGH", price=102.0),
+        SimpleNamespace(kind="HIGH", price=98.0),
+        SimpleNamespace(kind="HIGH", price=108.0),
+    ]
+
+    result = support_resistance_levels(swings, 100.0)
+
+    assert result["basis"] == "CONFIRMED_SWING_PIVOTS"
+    assert result["supports"] == [99.0, 97.0, 95.0]
+    assert result["resistances"] == [102.0, 105.0, 108.0]
+    assert result["nearest_support"] == 99.0
+    assert result["nearest_resistance"] == 102.0
+
+
+def test_support_resistance_empty_when_no_pivots_exist_on_price_sides():
+    from scripts.serve_siftingio_dashboard import support_resistance_levels
+
+    result = support_resistance_levels([], 100.0)
+
+    assert result["supports"] == []
+    assert result["resistances"] == []
+    assert result["nearest_support"] is None
+    assert result["nearest_resistance"] is None
+
+
 def test_dashboard_basic_auth_uses_expected_header():
     from scripts.serve_siftingio_dashboard import authorization_matches
 

@@ -120,3 +120,32 @@ def test_causal_group_end_time_is_exclusive_to_prevent_fold_boundary_duplicates(
         decision_end_time=start + timedelta(minutes=15),
     )
     assert observed == [start + timedelta(minutes=5), start + timedelta(minutes=10)]
+
+
+def test_appending_future_candles_cannot_change_prior_decision_history():
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    original = [
+        candle(start + timedelta(minutes=5 * i), 100 + i)
+        for i in range(4)
+    ]
+    extended = original + [
+        candle(start + timedelta(minutes=5 * i), 10_000 + i)
+        for i in range(4, 8)
+    ]
+
+    def snapshot(rows):
+        observed = []
+
+        def builder(decision, history):
+            observed.append((
+                decision,
+                tuple((item.timestamp, item.close) for item in history["5m"]),
+            ))
+
+        build_causal_setups({"5m": rows}, builder)
+        return observed
+
+    baseline = snapshot(original)
+    with_future = snapshot(extended)
+
+    assert with_future[:len(baseline)] == baseline

@@ -21,12 +21,39 @@ from silent_edge_ai.kraken_live_analysis import KrakenLiveAnalyzer
 from silent_edge_ai.okx_live_analysis import OKXLiveAnalyzer
 from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer
 from silent_edge_ai.siftingio_live_market_data import SiftingIOLiveClient
+from silent_edge_ai.signal_builder import SignalBuilderConfig, evaluate_signal_builder
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML_PATH = ROOT / "dashboard" / "live.html"
 FX_METAL_SYMBOLS = ("EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD", "XAG/USD")
 CRYPTO_SYMBOLS = ("BTC/USD", "ETH/USD", "SOL/USD", "BTC/USDT", "ETH/USDT", "SOL/USDT")
 SYMBOLS = CRYPTO_SYMBOLS + FX_METAL_SYMBOLS
+
+
+def support_resistance_levels(swings: Any, last_close: float, *, limit: int = 3) -> dict[str, Any]:
+    """Return nearest confirmed swing-pivot supports and resistances.
+
+    Levels use only pivots already confirmed by right-side closed candles.
+    They are reference zones, not guaranteed reversal prices.
+    """
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+        raise ValueError("limit must be a positive integer")
+    supports = sorted({
+        float(item.price) for item in swings
+        if item.kind == "LOW" and 0 < item.price < last_close
+    }, reverse=True)[:limit]
+    resistances = sorted({
+        float(item.price) for item in swings
+        if item.kind == "HIGH" and item.price > last_close
+    })[:limit]
+    return {
+        "basis": "CONFIRMED_SWING_PIVOTS",
+        "last_close": last_close,
+        "supports": supports,
+        "resistances": resistances,
+        "nearest_support": supports[0] if supports else None,
+        "nearest_resistance": resistances[0] if resistances else None,
+    }
 
 
 def authorization_matches(header: str | None, username: str, password: str) -> bool:
@@ -78,6 +105,7 @@ class DashboardState:
         self.status_message = "Waiting for authenticated market-data connection"
         self.updated_at: str | None = None
         self.analyses: dict[str, dict[str, Any]] = {}
+        self.analysis_objects: dict[str, Any] = {}
         self.ticks: dict[str, dict[str, Any]] = {}
         self.errors: list[str] = []
 
@@ -130,6 +158,9 @@ class DashboardState:
                      "confirmed_time": iso(item.confirmed_time)}
                     for item in structure.swings[-12:]
                 ],
+                "support_resistance": support_resistance_levels(
+                    structure.swings, histories[timeframe][-1].close,
+                ),
             }
         payload = {
             "symbol": symbol,
@@ -185,10 +216,12 @@ class DashboardState:
             "sessions": list(analysis.active_sessions),
             "market_status": analysis.market_status,
             "market_status_reason": analysis.market_status_reason,
+            "setup_sequence_status": analysis.setup_sequence_status,
             "liquidity": asdict(analysis.liquidity_intelligence),
         }
         with self.lock:
             self.analyses[symbol] = payload
+            self.analysis_objects[symbol] = analysis
             last_candle = histories["5m"][-1]
             self.ticks[symbol] = {"price": last_candle.close, "time": iso(last_candle.timestamp + timedelta(minutes=5)), "bid": None, "ask": None, "source": "Last closed 5m candle"}
             self.updated_at = iso(datetime.now(UTC))
@@ -225,6 +258,30 @@ class DashboardState:
                         for symbol in SYMBOLS},
             "disclaimer": "Analysis only. BTC/USD, ETH/USD and SOL/USD use Kraken closed-candle REST polling; USDT crypto uses OKX public spot trades; FX/metals use SiftingIO quote midpoints without consolidated traded volume. No orders are placed.",
         }
+
+
+def evaluate_signal_builder_request(
+    state: DashboardState, payload: Any
+) -> tuple[int, dict[str, Any]]:
+    """Validate and evaluate a bounded rule config against the latest closed snapshot."""
+    if not isinstance(payload, dict):
+        return 400, {"error": "Request body must be a JSON object."}
+    symbol = payload.get("symbol")
+    raw_config = payload.get("config")
+    if not isinstance(symbol, str) or symbol not in SYMBOLS:
+        return 400, {"error": "A supported market symbol is required."}
+    if not isinstance(raw_config, dict):
+        return 400, {"error": "A Signal Builder config object is required."}
+    with state.lock:
+        analysis = state.analysis_objects.get(symbol)
+    if analysis is None:
+        return 409, {"error": f"No closed-candle analysis is available for {symbol} yet."}
+    try:
+        config = SignalBuilderConfig.from_mapping(raw_config)
+        decision = evaluate_signal_builder(analysis, config)
+        return 200, asdict(decision)
+    except (ValueError, TypeError, KeyError) as exc:
+        return 400, {"error": str(exc)}
 
 
 def main() -> None:
@@ -279,6 +336,36 @@ def main() -> None:
             self.end_headers()
             self.wfile.write(body)
 
+        def do_POST(self) -> None:
+            if self.path != "/api/signal-builder/evaluate":
+                body = b"Not found"
+                self.send_response(404)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+            else:
+                raw_length = self.headers.get("Content-Length")
+                try:
+                    length = int(raw_length or "0")
+                except ValueError:
+                    length = 0
+                if length < 1:
+                    status, result = 411, {"error": "Content-Length is required."}
+                elif length > 65_536:
+                    status, result = 413, {"error": "Signal Builder config exceeds 64 KiB."}
+                else:
+                    try:
+                        payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                    except (UnicodeDecodeError, json.JSONDecodeError):
+                        status, result = 400, {"error": "Request body must contain valid UTF-8 JSON."}
+                    else:
+                        status, result = evaluate_signal_builder_request(state, payload)
+                body = json.dumps(result, allow_nan=False).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def log_message(self, format: str, *args: Any) -> None:
             print(f"[dashboard-http] {format % args}")
 
@@ -308,6 +395,20 @@ def main() -> None:
         original_do_get(handler)
 
     Handler.do_GET = authenticated_get
+    original_do_post = Handler.do_POST
+
+    def authenticated_post(handler: Handler) -> None:
+        if username and password and not authorization_matches(
+            handler.headers.get("Authorization"), username, password
+        ):
+            handler.send_response(401)
+            handler.send_header("WWW-Authenticate", 'Basic realm="SILENT EDGE AI"')
+            handler.send_header("Content-Length", "0")
+            handler.end_headers()
+            return
+        original_do_post(handler)
+
+    Handler.do_POST = authenticated_post
     server = ThreadingHTTPServer((host, port), Handler)
     print(f"SILENT EDGE AI dashboard: http://{host}:{port}")
     print("Read-only live market monitor. Keep this process running.")

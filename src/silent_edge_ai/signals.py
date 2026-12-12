@@ -40,25 +40,26 @@ class EvidenceGroup(str, Enum):
 
 
 DEFAULT_WEIGHTS = MappingProxyType({
-    EvidenceGroup.TREND: 15,
-    EvidenceGroup.MOMENTUM: 8,
-    EvidenceGroup.VOLATILITY: 4,
-    EvidenceGroup.VOLUME_LIQUIDITY: 8,
-    EvidenceGroup.MARKET_STRUCTURE: 13,
-    EvidenceGroup.MULTI_TIMEFRAME: 13,
-    EvidenceGroup.SESSION: 8,
-    EvidenceGroup.CANDLESTICK: 9,
-    EvidenceGroup.CHART_PATTERN: 7,
-    EvidenceGroup.SMART_MONEY: 10,
-    EvidenceGroup.FAIR_VALUE_GAP: 5,
+    EvidenceGroup.TREND: 25,
+    EvidenceGroup.MOMENTUM: 5,
+    EvidenceGroup.VOLATILITY: 2,
+    EvidenceGroup.VOLUME_LIQUIDITY: 3,
+    EvidenceGroup.MARKET_STRUCTURE: 35,
+    EvidenceGroup.MULTI_TIMEFRAME: 25,
+    EvidenceGroup.SESSION: 1,
+    EvidenceGroup.CANDLESTICK: 1,
+    EvidenceGroup.CHART_PATTERN: 0,
+    EvidenceGroup.SMART_MONEY: 1,
+    EvidenceGroup.FAIR_VALUE_GAP: 2,
 })
 
+# The playbook is gated by higher-timeframe trend, the 15m pullback / 5m
+# structure trigger, and higher-timeframe confluence. Other groups explain
+# context; they cannot veto a valid primary setup simply by being unavailable.
 REQUIRED_GROUPS = frozenset({
     EvidenceGroup.TREND,
-    EvidenceGroup.MOMENTUM,
     EvidenceGroup.MARKET_STRUCTURE,
     EvidenceGroup.MULTI_TIMEFRAME,
-    EvidenceGroup.SMART_MONEY,
 })
 
 
@@ -72,6 +73,7 @@ class SignalConfig:
     minimum_data_coverage: int = 80
     required_groups: frozenset[EvidenceGroup] = REQUIRED_GROUPS
     stop_atr_multiple: float = 1.5
+    max_stop_atr_multiple: float = 3.0
     tp1_r_multiple: float = 1.0
     tp2_r_multiple: float = 2.0
 
@@ -88,6 +90,8 @@ class SignalConfig:
             raise ValueError("Every required group must have a configured weight")
         if self.stop_atr_multiple <= 0 or self.tp1_r_multiple <= 0:
             raise ValueError("Stop and TP1 multiples must be positive")
+        if self.max_stop_atr_multiple < self.stop_atr_multiple:
+            raise ValueError("Maximum stop distance must be at least the fallback stop multiple")
         if self.tp2_r_multiple <= self.tp1_r_multiple:
             raise ValueError("TP2 multiple must be greater than TP1")
 
@@ -241,6 +245,12 @@ def generate_signal(
         tp2 = entry_price - risk_distance * policy.tp2_r_multiple
         if tp2 <= 0:
             return wait("WAIT: calculated sell target is not a valid positive price")
+
+    if risk_distance > atr * policy.max_stop_atr_multiple:
+        return wait(
+            "WAIT: structural stop is too far from entry "
+            f"({risk_distance / atr:.3f} ATR; maximum {policy.max_stop_atr_multiple:.3f} ATR)"
+        )
 
     reasons.append(f"directional alignment score: {score}/100")
     reasons.append(f"opposing alignment score: {opposing_score}/100")

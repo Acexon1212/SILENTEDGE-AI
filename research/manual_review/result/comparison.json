@@ -1,0 +1,61 @@
+{
+  "packet_id": "ba9ee44a262b82c126ba59e992189edb2c5b6b0fc954b0fb770a7b6c530fa5da",
+  "status": "REVIEW_SET_COMPLETE",
+  "reviewers_received": [
+    "claude",
+    "gemini",
+    "gpt"
+  ],
+  "reviewers_missing": [],
+  "assessment_by_reviewer": {
+    "gpt": "flags_research_issue",
+    "claude": "flags_research_issue",
+    "gemini": "flags_research_issue"
+  },
+  "control_integrity_by_reviewer": {
+    "gpt": "not_assessed",
+    "claude": "intact",
+    "gemini": "intact"
+  },
+  "comparison_status": "NO_ASSESSMENT_DISAGREEMENT",
+  "reviews": [
+    {
+      "reviewer": "gpt",
+      "assessment": "flags_research_issue"
+    },
+    {
+      "reviewer": "claude",
+      "assessment": "flags_research_issue"
+    },
+    {
+      "reviewer": "gemini",
+      "assessment": "flags_research_issue"
+    }
+  ],
+  "decision_authority": "NONE — deterministic SILENT EDGE engine remains authoritative",
+  "trade_signal": null,
+  "strategy_changes": null,
+  "risk_control_changes": null,
+  "execution_enabled": false,
+  "synthesis": {
+    "common_findings": [
+      "No evidence of a profitable edge: candidate expectancy and profit factor are negative, with only 23 trades and an INSUFFICIENT_SAMPLE label.",
+      "The 1-trade baseline is too small for a meaningful performance comparison.",
+      "The combined 4H EMA and swing wait count does not identify which gate is responsible; independent gate diagnostics are required.",
+      "Causal timing/look-ahead checks are still required for pivots, higher-timeframe bars and BOS/CHoCH.",
+      "The 38 confirmed events versus 36 setups requires reconciliation.",
+      "Do not relax 15m EMA50 or modify strategies/risk controls on this evidence; preserve the reserved holdout."
+    ],
+    "distinct_findings": [
+      "Claude: candidate fold expectancy multiplied by 90 gives -0.86733R. Conversion to reported -$0.1261 cannot be checked without the exact position-sizing and R-to-dollar mapping. At an assumed $0.10/R it would be about -$0.0867, so this is a conditional reconciliation question, not a proven arithmetic error.",
+      "Claude: wait-reason counts total 25,883, leaving 37 candles outside the three listed categories; definitions may be sequential/first-failure and need audit.",
+      "Gemini: candidate-vs-baseline fold/timestamp/warm-up parity is not demonstrated; recommends MAE/MFE and cost-sensitivity checks.",
+      "GPT: event-to-setup deduplication, separate gate counters and pivot occurrence/confirmation timing need implementation-level tracing."
+    ],
+    "limitations": [
+      "Claude and Gemini did not provide confidence scores; 0.0 was used solely as a required-schema placeholder and must not be interpreted as their confidence.",
+      "GPT marked control integrity not_assessed; Claude and Gemini marked it intact based on packet declarations, not independent code verification.",
+      "All three reviews are advisory and independently authored; agreement is not proof."
+    ]
+  }
+}

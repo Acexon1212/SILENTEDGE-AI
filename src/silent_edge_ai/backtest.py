@@ -30,6 +30,10 @@ class BacktestConfig:
     commission_fraction_per_side: float
     daily_drawdown_limit: float = 0.02
     spot_only_cash: bool = False
+    # Optional research exit rule: after this many initial R of favourable
+    # excursion, move the protective stop to entry for subsequent candles.
+    # None preserves the original fixed-stop behaviour.
+    breakeven_trigger_r: float | None = None
 
     def __post_init__(self) -> None:
         values = (
@@ -47,6 +51,10 @@ class BacktestConfig:
             raise ValueError("Execution costs cannot be negative")
         if not 0 < self.daily_drawdown_limit <= 1:
             raise ValueError("daily_drawdown_limit must be in (0, 1]")
+        if self.breakeven_trigger_r is not None and (
+            not isfinite(self.breakeven_trigger_r) or self.breakeven_trigger_r <= 0
+        ):
+            raise ValueError("breakeven_trigger_r must be a finite positive R multiple or None")
 
 
 @dataclass(frozen=True)
@@ -167,18 +175,82 @@ def run_backtest(
         exit_time = None
         exit_reason = ""
         exit_index = entry_index
+        initial_price_risk = abs(entry - setup.stop_price)
+        active_stop = setup.stop_price
+        breakeven_armed = False
         for index in range(entry_index, len(candles)):
             candle = candles[index]
+            candle_day = candle.timestamp.astimezone(UTC).date()
+            if candle_day not in daily_start_equity:
+                if index == entry_index:
+                    # The day's risk budget starts from account equity before
+                    # this position is opened.
+                    daily_start_equity[candle_day] = equity
+                else:
+                    # For a position carried into a new UTC day, reset the
+                    # baseline to its mark-to-market value at this candle open.
+                    prior_close = candles[index - 1].close
+                    close_mark = (
+                        (prior_close - entry) * quantity * setup.direction
+                    )
+                    close_exit_cost = (
+                        config.spread_price * quantity
+                        + prior_close * quantity * config.slippage_fraction
+                        + (entry + prior_close) * quantity
+                        * config.commission_fraction_per_side
+                    )
+                    daily_start_equity[candle_day] = max(
+                        equity + close_mark - close_exit_cost, 0.0
+                    )
+
             if setup.direction == 1:
-                stop_hit = candle.low <= setup.stop_price
+                stop_hit = candle.low <= active_stop
                 target_hit = candle.high >= setup.target_price
-                stop_reference = min(candle.open, setup.stop_price)
-                stop_gap = candle.open <= setup.stop_price
+                stop_reference = min(candle.open, active_stop)
+                stop_gap = candle.open < active_stop
+                adverse_reference = min(candle.open, candle.low)
             else:
-                stop_hit = candle.high >= setup.stop_price
+                stop_hit = candle.high >= active_stop
                 target_hit = candle.low <= setup.target_price
-                stop_reference = max(candle.open, setup.stop_price)
-                stop_gap = candle.open >= setup.stop_price
+                stop_reference = max(candle.open, active_stop)
+                stop_gap = candle.open > active_stop
+                adverse_reference = max(candle.open, candle.high)
+
+            # Intraday account protection: mark the open position at the
+            # candle's adverse extreme, including estimated round-trip costs.
+            # If the daily limit is crossed before the normal stop, close at
+            # that conservative adverse price and block new entries for the
+            # breached UTC date. OHLC cannot reveal the exact intrabar path.
+            day_equity = daily_start_equity[candle_day]
+            adverse_slippage = adverse_reference * config.slippage_fraction
+            adverse_fill = (
+                adverse_reference - half_spread - adverse_slippage
+                if setup.direction == 1
+                else adverse_reference + half_spread + adverse_slippage
+            )
+            adverse_gross = (
+                (adverse_fill - entry) * quantity * setup.direction
+            )
+            adverse_costs = (
+                entry * quantity * config.commission_fraction_per_side
+                + abs(adverse_fill) * quantity
+                * config.commission_fraction_per_side
+            )
+            adverse_equity = equity + adverse_gross - adverse_costs
+            daily_breach = (
+                day_equity > 0
+                and (day_equity - adverse_equity) / day_equity
+                >= config.daily_drawdown_limit
+            )
+            if daily_breach and not stop_hit:
+                exit_price = adverse_fill
+                exit_time = candle.timestamp
+                exit_index = index
+                exit_reason = "DAILY_DRAWDOWN_HALT"
+                blocked_dates.add(candle_day)
+                daily_halts += 1
+                break
+
             if stop_hit:
                 adverse = stop_reference * config.slippage_fraction
                 exit_price = (
@@ -186,10 +258,13 @@ def run_backtest(
                     if setup.direction == 1
                     else stop_reference + half_spread + adverse
                 )
-                exit_reason = (
-                    "STOP_GAP" if stop_gap
-                    else "STOP (pessimistic same-candle ordering)"
-                )
+                if breakeven_armed:
+                    exit_reason = "BREAKEVEN_GAP" if stop_gap else "BREAKEVEN_STOP"
+                else:
+                    exit_reason = (
+                        "STOP_GAP" if stop_gap
+                        else "STOP (pessimistic same-candle ordering)"
+                    )
             elif target_hit:
                 adverse = setup.target_price * config.slippage_fraction
                 exit_price = (
@@ -202,6 +277,20 @@ def run_backtest(
                 exit_time = candle.timestamp
                 exit_index = index
                 break
+
+            # OHLC cannot reveal whether the high or low came first. A newly
+            # armed breakeven stop therefore becomes active only next candle.
+            trigger_r = config.breakeven_trigger_r
+            if trigger_r is not None and not breakeven_armed:
+                trigger_price = entry + setup.direction * initial_price_risk * trigger_r
+                reached_trigger = (
+                    candle.high >= trigger_price
+                    if setup.direction == 1
+                    else candle.low <= trigger_price
+                )
+                if reached_trigger:
+                    active_stop = entry
+                    breakeven_armed = True
 
         if exit_price is None:
             final_candle = candles[-1]
@@ -242,8 +331,15 @@ def run_backtest(
         peak_equity = max(peak_equity, equity)
         if peak_equity > 0:
             max_drawdown = max(max_drawdown, (peak_equity - equity) / peak_equity)
-        if (day_start_equity - equity) / day_start_equity >= config.daily_drawdown_limit:
-            blocked_dates.add(day)
+        exit_day = exit_time.astimezone(UTC).date()
+        exit_day_start = daily_start_equity.get(exit_day, day_start_equity)
+        if (
+            exit_day not in blocked_dates
+            and exit_day_start > 0
+            and (exit_day_start - equity) / exit_day_start
+            >= config.daily_drawdown_limit
+        ):
+            blocked_dates.add(exit_day)
             daily_halts += 1
 
     wins = sum(trade.net_pnl > 0 for trade in trades)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections import Counter
 from bisect import bisect_right
 from datetime import timedelta
 from pathlib import Path
@@ -30,15 +31,66 @@ CANDIDATES = (CONTROL, *STRATEGIES)
 
 def _fold_metrics(setups, result) -> dict:
     trades = result.trades
+    audits = result.setup_audit
+    if len(audits) != len(setups):
+        raise RuntimeError(
+            "Backtest setup audit count does not match the number of submitted setups"
+        )
+    if sum(item.outcome == "EXECUTED" for item in audits) != len(trades):
+        raise RuntimeError(
+            "Executed setup audit count does not match the recorded trade count"
+        )
     wins = sum(trade.net_pnl > 0 for trade in trades)
     losses = sum(trade.net_pnl <= 0 for trade in trades)
     gross_profit = sum(trade.net_pnl for trade in trades if trade.net_pnl > 0)
     gross_loss = -sum(trade.net_pnl for trade in trades if trade.net_pnl < 0)
     return {
         "setups": len(setups),
+        "setup_outcome_counts": dict(Counter(item.reason for item in audits)),
+        "unexecuted_setup_audit": [
+            {
+                "signal_time_utc": item.signal_time.isoformat(),
+                "direction": item.direction,
+                "reason": item.reason,
+                "entry_time_utc": item.entry_time.isoformat() if item.entry_time else None,
+            }
+            for item in audits if item.outcome == "SKIPPED"
+        ],
         "buy_setups": sum(setup.direction == 1 for setup in setups),
         "sell_setups": sum(setup.direction == -1 for setup in setups),
         "executed_trades": len(trades),
+        "trade_ledger": [
+            {
+                "signal_time_utc": trade.signal_time.isoformat(),
+                "entry_time_utc": trade.entry_time.isoformat(),
+                "exit_time_utc": trade.exit_time.isoformat(),
+                "direction": trade.direction,
+                "entry_price": trade.entry_price,
+                "exit_price": trade.exit_price,
+                "stop_price": trade.stop_price,
+                "target_price": trade.target_price,
+                "quantity": trade.quantity,
+                "risk_budget_usd": trade.risk_budget_usd,
+                "modeled_stop_risk_usd": trade.modeled_stop_risk_usd,
+                "cash_capped": trade.cash_capped,
+                "net_pnl_usd": trade.net_pnl,
+                "costs_usd": trade.costs,
+                "nominal_r_multiple": trade.r_multiple,
+                "effective_r_multiple": trade.effective_r_multiple,
+                "exit_reason": trade.exit_reason,
+            }
+            for trade in trades
+        ],
+        "nominal_r_sum": sum(trade.r_multiple for trade in trades),
+        "nominal_r_mean_per_trade": (
+            sum(trade.r_multiple for trade in trades) / len(trades)
+            if trades else None
+        ),
+        "effective_r_sum": sum(trade.effective_r_multiple for trade in trades),
+        "risk_budget_sum_usd": sum(trade.risk_budget_usd for trade in trades),
+        "modeled_stop_risk_sum_usd": sum(
+            trade.modeled_stop_risk_usd for trade in trades
+        ),
         "wins": wins,
         "losses": losses,
         "win_rate_percent": 100 * wins / len(trades) if trades else None,
@@ -51,6 +103,14 @@ def _fold_metrics(setups, result) -> dict:
         "max_drawdown_percent": 100 * result.max_drawdown,
         "expectancy_r": result.expectancy if trades else None,
         "daily_drawdown_halts": result.daily_drawdown_halts,
+        "setup_audit_reconciles": (
+            len(audits) == len(setups)
+            and sum(item.outcome == "EXECUTED" for item in audits) == len(trades)
+        ),
+        "trade_pnl_reconciles": abs(
+            sum(trade.net_pnl for trade in trades)
+            - (result.final_equity - result.initial_equity)
+        ) < 1e-8,
     }
 
 

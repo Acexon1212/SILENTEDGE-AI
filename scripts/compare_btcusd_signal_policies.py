@@ -384,7 +384,6 @@ def main() -> None:
     manifest = json.loads((args.archive_dir / "manifest.json").read_text(encoding="utf-8"))
     if manifest.get("provider") != "Bitfinex public REST API" or manifest.get("market") != "BTC/USD spot (tBTCUSD)":
         raise ValueError("Expected the verified Bitfinex BTC/USD archive")
-    count = datasets["5m"].candle_count
     test_candles = CANDLES_PER_DAY * args.test_days
     holdout_size = CANDLES_PER_DAY * args.holdout_days
     embargo_size = CANDLES_PER_DAY * args.embargo_days

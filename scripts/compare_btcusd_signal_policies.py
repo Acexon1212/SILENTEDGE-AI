@@ -182,12 +182,41 @@ def main() -> None:
                 },
                 "variants": [summarize_variant(item, initial_equity) for item in report.variants],
             })
+    analyses = tuple(shared_analysis_cache.values())
     sequence_diagnostics = Counter(
-        analysis.setup_sequence_status for analysis in shared_analysis_cache.values()
+        analysis.setup_sequence_status for analysis in analyses
     )
+    signal_action_diagnostics = Counter(
+        analysis.signal.action.value for analysis in analyses
+    )
+    smart_money_status_diagnostics = Counter(
+        analysis.liquidity_intelligence.status for analysis in analyses
+    )
+    smart_money_reason_diagnostics = Counter(
+        reason for analysis in analyses
+        for reason in analysis.liquidity_intelligence.reasons
+    )
+    signal_wait_reason_diagnostics = Counter(
+        reason for analysis in analyses
+        for reason in analysis.signal.reasons
+        if reason.startswith("WAIT:")
+    )
+    evidence_vote_diagnostics = {
+        group.value: dict(sorted(Counter(
+            "UNAVAILABLE" if analysis.votes.get(group) is None
+            else str(analysis.votes.get(group))
+            for analysis in analyses
+        ).items()))
+        for group in EvidenceGroup
+    }
     payload = {
         "status": "COMPLETED",
         "setup_sequence_diagnostics": dict(sorted(sequence_diagnostics.items())),
+        "signal_action_diagnostics": dict(sorted(signal_action_diagnostics.items())),
+        "smart_money_status_diagnostics": dict(sorted(smart_money_status_diagnostics.items())),
+        "smart_money_reason_diagnostics": dict(sorted(smart_money_reason_diagnostics.items())),
+        "signal_wait_reason_diagnostics": dict(sorted(signal_wait_reason_diagnostics.items())),
+        "evidence_vote_diagnostics": evidence_vote_diagnostics,
         "market": "BTC/USD spot (tBTCUSD)",
         "provider": "Bitfinex public REST API",
         "test_days": args.test_days,

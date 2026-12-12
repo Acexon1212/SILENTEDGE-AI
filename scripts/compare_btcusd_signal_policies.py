@@ -19,6 +19,7 @@ from silent_edge_ai.backtest import BacktestConfig
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.signals import SIGNAL_CONFIGS, EvidenceGroup
 from silent_edge_ai.strategy_experiments import run_strategy_experiments
+from silent_edge_ai.validation import probability_of_backtest_overfitting
 
 TIMEFRAMES = ("5m", "15m", "1h", "4h")
 CANDLES_PER_DAY = 288
@@ -40,6 +41,37 @@ def _financial_metrics(trades, initial_equity: float) -> dict:
         "return_percent": net_pnl / initial_equity * 100,
         "max_drawdown_usd": max_drawdown_usd,
         "max_drawdown_percent": max_drawdown_usd / initial_equity * 100,
+    }
+
+
+def _cscv_pbo_summary(variants, *, suffix: str = "") -> dict:
+    """Apply CSCV to aligned per-fold returns for every tested policy variant."""
+    returns_by_strategy = {}
+    expected_windows = None
+    for item in variants:
+        folds = item.report.folds
+        windows = tuple((fold.testing_start, fold.testing_end) for fold in folds)
+        if expected_windows is None:
+            expected_windows = windows
+        elif windows != expected_windows:
+            raise ValueError("CSCV variants must share identical chronological test folds")
+        returns_by_strategy[f"{item.name}{suffix}"] = tuple(
+            (fold.result.final_equity / fold.result.initial_equity) - 1.0
+            for fold in folds
+        )
+    if len(returns_by_strategy) < 2:
+        return {"status": "NOT_ENOUGH_VARIANTS"}
+    observation_count = len(next(iter(returns_by_strategy.values())))
+    slice_count = min(8, observation_count if observation_count % 2 == 0 else observation_count - 1)
+    if slice_count < 2:
+        return {"status": "NOT_ENOUGH_FOLDS"}
+    return {
+        "status": "COMPUTED",
+        "return_observation": "Independent daily-fold net return; each fold resets to the same initial equity.",
+        **probability_of_backtest_overfitting(
+            returns_by_strategy,
+            number_of_slices=slice_count,
+        ),
     }
 
 
@@ -399,6 +431,7 @@ def main() -> None:
                     "assumption_note": "Illustrative stress input, not a verified Bitfinex fee or live spread.",
                 },
                 "variants": [summarize_variant(item, initial_equity) for item in report.variants],
+                "cscv_pbo": _cscv_pbo_summary(report.variants),
             })
     # A second pass scores BUY and SELL price paths symmetrically. It reports
     # only R-multiples: it is not a broker short-sale, leverage, or margin model.
@@ -472,6 +505,10 @@ def main() -> None:
                 "assumption_note": "Illustrative cost stress, not a verified Bitfinex quote.",
             },
             "variants": directional_variants + breakeven_variants,
+            "cscv_pbo": _cscv_pbo_summary(
+                directional_report.variants + breakeven_report.variants,
+                suffix="_breakeven_after_1r",
+            ),
         })
 
     analyses = tuple(shared_analysis_cache.values())

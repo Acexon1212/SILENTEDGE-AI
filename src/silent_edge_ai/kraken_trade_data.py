@@ -129,7 +129,7 @@ class KrakenPublicTradesClient:
                         self._status_callback("Kraken public trade subscription sent")
                     delay = self.initial_reconnect_delay
                     while True:
-                        raw = await asyncio.wait_for(websocket.recv(), timeout=60)
+                        raw = await websocket.recv()
                         for tick in parse_kraken_trade_message(raw):
                             self.latest_ticks[tick.symbol] = tick
                             self.volume_profile.add(tick)

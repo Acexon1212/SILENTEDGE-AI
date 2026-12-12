@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import json
-from pathlib import Path
 
 from silent_edge_ai.manual_multi_ai_review import (
     build_review_packet,

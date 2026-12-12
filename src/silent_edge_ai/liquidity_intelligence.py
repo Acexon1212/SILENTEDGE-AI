@@ -210,10 +210,14 @@ def analyze_liquidity_intelligence(
     # A recent sweep, a later confirmed 5m displacement, and aligned MTF
     # context are required. A later BOS/CHoCH candle need not itself be a
     # second displacement candle. The 4R liquidity-target filter is unchanged.
+    displacement_confirmed = (
+        displacement_event is not None
+        if confirmation_structure is not None
+        else displacement is not None and displacement >= 1.5
+    )
     sequence_valid = (
         latest_sweep is not None
-        and displacement is not None
-        and displacement >= 1.5
+        and displacement_confirmed
         and sweep_direction is not None
         and sweep_direction == displacement_direction == mtf_direction
     )
@@ -225,7 +229,7 @@ def analyze_liquidity_intelligence(
     diagnostics: list[str] = []
     if latest_sweep is None:
         diagnostics.append("NO_RECENT_LIQUIDITY_SWEEP")
-    if displacement is None or displacement < 1.5:
+    if not displacement_confirmed:
         diagnostics.append("DISPLACEMENT_NOT_CONFIRMED_AFTER_SWEEP")
     if displacement_direction is None or (
         sweep_direction is not None and displacement_direction != sweep_direction

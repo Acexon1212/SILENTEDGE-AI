@@ -76,7 +76,7 @@ def main() -> None:
         for timeframe, dataset in datasets.items()
     }
     reservation = {
-        "status": "RESERVED_UNTOUCHED_NOT_EVALUATED",
+        "status": "QUARANTINED_PREVIOUSLY_EXPOSED_NOT_USED_IN_THIS_RUN",
         "holdout_days": args.holdout_days,
         "holdout_candles": len(holdout_5m),
         "holdout_start_utc": holdout_5m[0].timestamp.isoformat(),
@@ -405,7 +405,7 @@ def main() -> None:
         "limitations": [
             "This measures policy sensitivity, not strategy profitability or execution quality.",
             "The FVG experiment is a narrowly defined research hypothesis, not a validated production rule.",
-            "The final holdout and preceding embargo are excluded before analysis and remain unevaluated.",
+            "The final historical block and preceding embargo are excluded from this run; the block was exposed by an earlier experiment and is not a pristine final holdout.",
             "Historical diagnostic results do not predict future performance.",
         ],
     }

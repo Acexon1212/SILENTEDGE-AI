@@ -39,6 +39,17 @@ This is a targeted regression check, not a complete proof against all forms of
 lookahead or data leakage. Strategy-specific indicators, feature engineering,
 parameter selection and external data joins still require review.
 
+
+## Confirmation freshness
+
+Trend Pullback Continuation accepts a 5m BOS/CHoCH only when the event is on
+the latest fully closed 5m candle. Entry is evaluated at the next available
+candle, so an older trigger is discarded instead of being treated as a fresh
+signal several candles later. This is an entry-timing integrity rule, not an
+additional indicator filter and not a claim of positive expectancy. It must
+be re-evaluated on the same walk-forward archive and execution-cost scenarios;
+the final chronological holdout remains excluded.
+
 ## Remaining validation work
 
 - Add a lower-timeframe execution mode for reconstructing more of the price

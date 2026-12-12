@@ -45,7 +45,7 @@ def parse_kraken_trade_message(message: str | bytes) -> list[TradeTick]:
     if not isinstance(payload, dict):
         raise KrakenTradeDataError("Kraken frame must be a JSON object")
     if payload.get("success") is False:
-        raise KrakenTradeDataError(str(payload.get("error", "Kraken subscription failed")))
+        raise KrakenTradeDataError(f"Kraken subscription failed: {payload.get('error', 'Unknown error')}")
     if payload.get("channel") != "trade":
         return []
     rows = payload.get("data", [])

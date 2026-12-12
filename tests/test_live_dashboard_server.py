@@ -7,7 +7,6 @@ from types import SimpleNamespace
 from silent_edge_ai.models import Candle
 from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer
 
-
 def test_live_dashboard_module_can_be_imported_without_starting_server():
     path = "scripts/serve_siftingio_dashboard.py"
     spec = importlib.util.spec_from_file_location("serve_siftingio_dashboard", path)
@@ -15,7 +14,6 @@ def test_live_dashboard_module_can_be_imported_without_starting_server():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.SYMBOLS == ("BTC/USD", "ETH/USD", "SOL/USD", "BTC/USDT", "ETH/USDT", "SOL/USDT", "EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD", "XAG/USD")
-
 
 def test_live_analyzer_history_snapshot_is_immutable_copy():
     analyzer = SiftingIOLiveAnalyzer.__new__(SiftingIOLiveAnalyzer)
@@ -33,15 +31,12 @@ def test_live_analyzer_history_snapshot_is_immutable_copy():
     )
     assert len(snapshot["5m"]) == 1
 
-
 def test_dashboard_basic_auth_uses_expected_header():
     from scripts.serve_siftingio_dashboard import authorization_matches
 
     assert authorization_matches("Basic dXNlcjpwYXNz", "user", "pass")
     assert not authorization_matches("Basic dXNlcjpiYWQ=", "user", "pass")
     assert not authorization_matches(None, "user", "pass")
-
-
 
 def test_dashboard_snapshot_downgrades_stale_market_analysis_to_wait():
     from scripts.serve_siftingio_dashboard import DashboardState
@@ -86,7 +81,6 @@ def test_dashboard_snapshot_downgrades_stale_market_analysis_to_wait():
     # Snapshot health checks must not mutate the server's stored analysis.
     assert state.analyses["BTC/USD"]["signal"]["action"] == "BUY"
 
-
 def test_dashboard_snapshot_marks_closed_market_without_calling_it_stale():
     from scripts.serve_siftingio_dashboard import DashboardState
 
@@ -118,8 +112,6 @@ def test_dashboard_snapshot_marks_closed_market_without_calling_it_stale():
     assert analysis["signal"]["action"] == "WAIT"
     assert analysis["signal"]["entry"] is None
 
-
-
 def test_provider_health_tracks_recovery_after_error():
     from scripts.serve_siftingio_dashboard import DashboardState
 
@@ -132,7 +124,6 @@ def test_provider_health_tracks_recovery_after_error():
     assert state.provider_health["Kraken"]["status"] == "CONNECTED"
     assert state.provider_health["Kraken"]["last_error"] is None
     assert state.provider_health["Kraken"]["last_success_at"] is not None
-
 
 def test_dashboard_snapshot_marks_stale_quote_and_keeps_provider_health():
     from scripts.serve_siftingio_dashboard import DashboardState
@@ -153,7 +144,6 @@ def test_dashboard_snapshot_marks_stale_quote_and_keeps_provider_health():
     assert tick["freshness"] == "STALE"
     assert tick["age_seconds"] >= 180
     assert snapshot["provider_health"]["SiftingIO"]["status"] == "CONNECTED"
-
 
 def test_degraded_provider_forces_market_analysis_to_wait():
     from scripts.serve_siftingio_dashboard import DashboardState
@@ -191,8 +181,6 @@ def test_degraded_provider_forces_market_analysis_to_wait():
     assert analysis["health"]["status"] == "PROVIDER_DEGRADED"
     assert analysis["signal"]["action"] == "WAIT"
     assert analysis["signal"]["entry"] is None
-
-
 
 def test_stale_quote_forces_market_analysis_to_wait():
     from scripts.serve_siftingio_dashboard import DashboardState

@@ -134,6 +134,7 @@ class ExperimentRegistry:
         datasets_by_timeframe: dict[str, HistoricalDataset],
         category: MarketCategory,
         backtest_config: BacktestConfig,
+        holdout_manifest: dict[str, Any] | None = None,
         experiment_id: str | None = None,
     ) -> StoredExperiment:
         """Persist a report with dataset hashes and every explicit cost input."""
@@ -155,6 +156,7 @@ class ExperimentRegistry:
             "dataset_provenance": _dataset_provenance(datasets_by_timeframe),
             "backtest_config": asdict(backtest_config),
             "category": category.value,
+            "final_holdout": holdout_manifest,
         }
         encoded = _canonical_json(payload)
         digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()

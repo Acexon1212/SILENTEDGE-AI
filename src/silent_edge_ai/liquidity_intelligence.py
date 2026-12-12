@@ -237,8 +237,10 @@ def analyze_liquidity_intelligence(
         diagnostics.append("NO_RECENT_LIQUIDITY_SWEEP")
     if not displacement_confirmed:
         diagnostics.append("DISPLACEMENT_NOT_CONFIRMED_AFTER_SWEEP")
-    if displacement_direction is None or (
-        sweep_direction is not None and displacement_direction != sweep_direction
+    if (
+        sweep_direction is not None
+        and displacement_direction is not None
+        and displacement_direction != sweep_direction
     ):
         diagnostics.append("SWEEP_DISPLACEMENT_DIRECTION_CONFLICT")
     if mtf is None:

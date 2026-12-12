@@ -221,6 +221,84 @@ def _fvg_vote(
     return reactions[0] if reactions else None
 
 
+def _trend_pullback_setup_vote(
+    *,
+    context_direction: int | None,
+    setup_candles: Sequence[Candle],
+    confirmation: StructureAnalysis,
+    confirmation_candles: Sequence[Candle],
+    ema_fast_period: int = 20,
+    ema_slow_period: int = 50,
+    atr_period: int = 14,
+    pullback_lookback_bars: int = 4,
+    trigger_max_age_bars: int = 3,
+    touch_atr_tolerance: float = 0.25,
+) -> tuple[int | None, str]:
+    """Apply the Trend Pullback Continuation playbook to closed candles.
+
+    4H/1H define direction before this helper is called. A recent 15m candle
+    must retrace to the EMA20 area and close back on the trend side of both
+    EMA20 and EMA50. A later 5m BOS/CHoCH in that same direction is the sole
+    entry trigger. Liquidity sweeps and displacement are context, not gates.
+    """
+    if context_direction not in (-1, 1):
+        return None, "WAIT: 4h and 1h trend are not aligned"
+    if len(setup_candles) < max(ema_slow_period, atr_period) + 2:
+        return None, "WAIT: insufficient 15m history for trend pullback"
+
+    closes = [row.close for row in setup_candles]
+    highs = [row.high for row in setup_candles]
+    lows = [row.low for row in setup_candles]
+    fast_values = ema(closes, ema_fast_period)
+    slow_values = ema(closes, ema_slow_period)
+    atr_values = atr(highs, lows, closes, atr_period)
+
+    pullback_index = None
+    start = max(0, len(setup_candles) - pullback_lookback_bars)
+    for index in range(start, len(setup_candles)):
+        fast = fast_values[index]
+        slow = slow_values[index]
+        current_atr = atr_values[index]
+        if fast is None or slow is None or current_atr is None or current_atr <= 0:
+            continue
+        candle = setup_candles[index]
+        if context_direction == 1:
+            touched_ema = candle.low <= fast + touch_atr_tolerance * current_atr
+            rejected = (
+                candle.close >= fast
+                and candle.close > slow
+                and candle.close > candle.open
+            )
+        else:
+            touched_ema = candle.high >= fast - touch_atr_tolerance * current_atr
+            rejected = (
+                candle.close <= fast
+                and candle.close < slow
+                and candle.close < candle.open
+            )
+        if touched_ema and rejected:
+            pullback_index = index
+
+    if pullback_index is None:
+        return None, "WAIT: no 15m EMA20 pullback and rejection"
+
+    pullback_closed_at = (
+        setup_candles[pullback_index].timestamp + timedelta(minutes=15)
+    )
+    expected_direction = "BULLISH" if context_direction == 1 else "BEARISH"
+    triggers = [
+        event for event in confirmation.events
+        if event.kind in {"BOS", "CHOCH"}
+        and event.direction == expected_direction
+        and event.time >= pullback_closed_at
+        and event.candle_index >= len(confirmation_candles) - trigger_max_age_bars
+    ]
+    if not triggers:
+        return None, "WAIT: no 5m BOS/CHoCH after the 15m pullback"
+
+    return context_direction, "TREND_PULLBACK_CONFIRMED"
+
+
 def _sequential_setup_vote(
     setup: StructureAnalysis,
     confirmation: StructureAnalysis,
@@ -311,13 +389,9 @@ def analyze_market(
     else:
         trend_vote = 0
 
-    all_directions = [evidence[key].direction for key in REQUIRED_TIMEFRAMES]
-    if any(value is None for value in all_directions):
-        mtf_vote = None
-    elif all(value == all_directions[0] for value in all_directions):
-        mtf_vote = all_directions[0]
-    else:
-        mtf_vote = 0
+    # 4H and 1H establish the directional bias. 15M is deliberately allowed
+    # to pull back against that bias, while 5M supplies the trigger.
+    mtf_vote = trend_vote
 
     momentum_vote = _momentum_vote(evidence["15m"])
     five_minute = evidence["5m"]
@@ -355,11 +429,14 @@ def analyze_market(
     structure_1h = structures["1h"]
     structure_15m = structures["15m"]
     structure_5m = structures["5m"]
-    structure_vote, setup_sequence_status = _sequential_setup_vote(
-        structure_15m,
-        structure_5m,
+    structure_vote, setup_sequence_status = _trend_pullback_setup_vote(
+        context_direction=trend_vote,
         setup_candles=candles_by_timeframe["15m"],
+        confirmation=structure_5m,
         confirmation_candles=candles_by_timeframe["5m"],
+        ema_fast_period=profile.ema_periods[0],
+        ema_slow_period=profile.ema_periods[1],
+        atr_period=profile.atr_period,
     )
 
     five_minute_candles = list(candles_by_timeframe["5m"])
@@ -455,7 +532,7 @@ def analyze_market(
     structure_stop = None
     if structure_vote == 1:
         lows = [
-            swing.price for swing in structure_15m.swings
+            swing.price for swing in structure_5m.swings
             if swing.kind == "LOW" and swing.confirmed_time <=
             candles_by_timeframe["15m"][-1].timestamp
         ]
@@ -463,7 +540,7 @@ def analyze_market(
         structure_stop = valid_lows[-1] if valid_lows else None
     elif structure_vote == -1:
         highs = [
-            swing.price for swing in structure_15m.swings
+            swing.price for swing in structure_5m.swings
             if swing.kind == "HIGH" and swing.confirmed_time <=
             candles_by_timeframe["15m"][-1].timestamp
         ]
@@ -479,7 +556,7 @@ def analyze_market(
         structure_stop=structure_stop,
         config=signal_config,
     )
-    if setup_sequence_status != "SEQUENCE_CONFIRMED":
+    if setup_sequence_status != "TREND_PULLBACK_CONFIRMED":
         signal = replace(
             signal,
             action=SignalAction.WAIT,
@@ -552,13 +629,13 @@ def rescore_market_analysis(
     structure_stop = None
     if structure_vote == 1:
         valid_lows = [
-            swing.price for swing in analysis.structure_15m.swings
+            swing.price for swing in analysis.structure_5m.swings
             if swing.kind == "LOW" and swing.price < entry
         ]
         structure_stop = valid_lows[-1] if valid_lows else None
     elif structure_vote == -1:
         valid_highs = [
-            swing.price for swing in analysis.structure_15m.swings
+            swing.price for swing in analysis.structure_5m.swings
             if swing.kind == "HIGH" and swing.price > entry
         ]
         structure_stop = valid_highs[-1] if valid_highs else None
@@ -571,7 +648,7 @@ def rescore_market_analysis(
         structure_stop=structure_stop,
         config=signal_config,
     )
-    if analysis.setup_sequence_status != "SEQUENCE_CONFIRMED":
+    if analysis.setup_sequence_status != "TREND_PULLBACK_CONFIRMED":
         signal = replace(
             signal,
             action=SignalAction.WAIT,

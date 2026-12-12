@@ -40,25 +40,26 @@ class EvidenceGroup(str, Enum):
 
 
 DEFAULT_WEIGHTS = MappingProxyType({
-    EvidenceGroup.TREND: 15,
-    EvidenceGroup.MOMENTUM: 8,
-    EvidenceGroup.VOLATILITY: 4,
-    EvidenceGroup.VOLUME_LIQUIDITY: 8,
-    EvidenceGroup.MARKET_STRUCTURE: 13,
-    EvidenceGroup.MULTI_TIMEFRAME: 13,
-    EvidenceGroup.SESSION: 8,
-    EvidenceGroup.CANDLESTICK: 9,
-    EvidenceGroup.CHART_PATTERN: 7,
-    EvidenceGroup.SMART_MONEY: 10,
-    EvidenceGroup.FAIR_VALUE_GAP: 5,
+    EvidenceGroup.TREND: 25,
+    EvidenceGroup.MOMENTUM: 5,
+    EvidenceGroup.VOLATILITY: 2,
+    EvidenceGroup.VOLUME_LIQUIDITY: 3,
+    EvidenceGroup.MARKET_STRUCTURE: 35,
+    EvidenceGroup.MULTI_TIMEFRAME: 25,
+    EvidenceGroup.SESSION: 1,
+    EvidenceGroup.CANDLESTICK: 1,
+    EvidenceGroup.CHART_PATTERN: 0,
+    EvidenceGroup.SMART_MONEY: 1,
+    EvidenceGroup.FAIR_VALUE_GAP: 2,
 })
 
+# The playbook is gated by higher-timeframe trend, the 15m pullback / 5m
+# structure trigger, and higher-timeframe confluence. Other groups explain
+# context; they cannot veto a valid primary setup simply by being unavailable.
 REQUIRED_GROUPS = frozenset({
     EvidenceGroup.TREND,
-    EvidenceGroup.MOMENTUM,
     EvidenceGroup.MARKET_STRUCTURE,
     EvidenceGroup.MULTI_TIMEFRAME,
-    EvidenceGroup.SMART_MONEY,
 })
 
 

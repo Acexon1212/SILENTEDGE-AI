@@ -384,7 +384,7 @@ def _trend_pullback_setup_vote(
     if not touched_level or not reclaimed:
         return None, "WAIT: waiting for a 5m retest and directional reclaim of the broken level"
 
-    return context_direction, "TREND_PULLBACK_CONFIRMED"
+    return context_direction, "TREND_PULLBACK_RETEST_CONFIRMED"
 
 
 def analyze_market(
@@ -585,7 +585,7 @@ def analyze_market(
     atr_value = five_minute.atr
     structure_stop = _structural_stop(structure_5m, structure_vote, entry)
     proposed_stop_price = None
-    if setup_sequence_status == "TREND_PULLBACK_CONFIRMED" and atr_value is not None:
+    if setup_sequence_status == "TREND_PULLBACK_RETEST_CONFIRMED" and atr_value is not None:
         # Anchor risk to the actual 5m retest candle, not an unrelated older
         # pivot. A small ATR buffer avoids placing the stop exactly on its wick.
         retest_candle = candles_by_timeframe["5m"][-1]
@@ -605,7 +605,7 @@ def analyze_market(
         structure_stop=structure_stop,
         config=signal_config,
     )
-    if setup_sequence_status != "TREND_PULLBACK_CONFIRMED":
+    if setup_sequence_status != "TREND_PULLBACK_RETEST_CONFIRMED":
         signal = replace(
             signal,
             action=SignalAction.WAIT,
@@ -690,7 +690,7 @@ def rescore_market_analysis(
         structure_stop=structure_stop,
         config=signal_config,
     )
-    if analysis.setup_sequence_status != "TREND_PULLBACK_CONFIRMED":
+    if analysis.setup_sequence_status != "TREND_PULLBACK_RETEST_CONFIRMED":
         signal = replace(
             signal,
             action=SignalAction.WAIT,

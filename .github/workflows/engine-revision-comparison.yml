@@ -46,7 +46,7 @@ jobs:
           python scripts/compare_btcusd_signal_policies.py \
             --archive-dir data/archives/bitfinex \
             --output data/research/sequential-comparison.json \
-            --test-days 30
+            --test-days 90
 
       - name: Check out unchanged foundation revision
         run: |
@@ -62,7 +62,7 @@ jobs:
           python /tmp/silent-edge-foundation/scripts/compare_btcusd_signal_policies.py \
             --archive-dir "$GITHUB_WORKSPACE/data/archives/bitfinex" \
             --output "$GITHUB_WORKSPACE/data/research/foundation-comparison.json" \
-            --test-days 30
+            --test-days 90
 
       - name: Build side-by-side baseline engine comparison
         run: |
@@ -160,7 +160,7 @@ jobs:
               "interpretation_limits": [
                   "This compares the production baseline policy across two code revisions; it is not a strategy optimization.",
                   "Each daily fold resets capital. Summed fold P&L is not a compounded account curve.",
-                  "A 30-day BTC/USD sample is preliminary and does not establish statistical robustness.",
+                  "A 90-day BTC/USD sample is still preliminary and does not establish statistical robustness.",
                   "The long-only spot simulator skips short signals and does not model exchange minimum order sizes or account-specific fee tiers.",
                   "No result is a prediction or a promise of future performance."
               ]

@@ -151,7 +151,7 @@ class ExperimentRegistry:
 
         created = datetime.now(UTC)
         payload = {
-            "schema_version": 1,
+            "schema_version": 2,
             "report": _report_payload(report),
             "dataset_provenance": _dataset_provenance(datasets_by_timeframe),
             "backtest_config": asdict(backtest_config),

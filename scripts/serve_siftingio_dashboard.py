@@ -101,6 +101,39 @@ class DashboardState:
         self.analyses: dict[str, dict[str, Any]] = {}
         self.ticks: dict[str, dict[str, Any]] = {}
         self.errors: list[str] = []
+        self.provider_health: dict[str, dict[str, Any]] = {
+            name: {
+                "status": "STARTING",
+                "message": "Waiting for first provider event",
+                "last_event_at": None,
+                "last_success_at": None,
+                "last_error": None,
+            }
+            for name in ("Kraken", "OKX", "SiftingIO")
+        }
+
+    def set_provider_status(self, provider: str, message: str) -> None:
+        """Record provider-specific lifecycle and recovery information."""
+        if provider not in self.provider_health:
+            raise ValueError(f"Unknown market-data provider: {provider}")
+        now = iso(datetime.now(UTC))
+        lowered = message.lower()
+        with self.lock:
+            item = self.provider_health[provider]
+            item["message"] = message
+            item["last_event_at"] = now
+            if any(word in lowered for word in ("fatal", "error", "failed", "failure")):
+                item["status"] = "DEGRADED"
+                item["last_error"] = message
+            elif "connecting" in lowered:
+                item["status"] = "CONNECTING"
+            elif any(word in lowered for word in (
+                "authenticated", "bootstrapped", "updated", "acknowledged"
+            )):
+                item["status"] = "CONNECTED"
+                item["last_success_at"] = now
+                item["last_error"] = None
+            self.updated_at = now
 
     def set_status(self, message: str) -> None:
         with self.lock:
@@ -235,6 +268,12 @@ class DashboardState:
             "market_status_reason": analysis.market_status_reason,
             "liquidity": asdict(analysis.liquidity_intelligence),
         }
+        provider = (
+            "Kraken" if symbol in ("BTC/USD", "ETH/USD", "SOL/USD")
+            else "OKX" if symbol in ("BTC/USDT", "ETH/USDT", "SOL/USDT")
+            else "SiftingIO"
+        )
+        self.set_provider_status(provider, f"Analysis refreshed for {symbol}")
         with self.lock:
             self.analyses[symbol] = payload
             last_candle = histories["5m"][-1]
@@ -249,18 +288,25 @@ class DashboardState:
             status = self.status
             message = self.status_message
             updated = self.updated_at
+            provider_health = deepcopy(self.provider_health)
         for symbol, tick in {**(okx_client.latest_ticks if okx_client else {}), **client.latest_ticks}.items():
             ticks[symbol] = {
                 "price": tick.price,
                 "time": iso(tick.timestamp),
                 "bid": None,
                 "ask": None,
-                "source": "SiftingIO quote midpoint",
+                "source": (
+                    "OKX public trade" if symbol in ("BTC/USDT", "ETH/USDT", "SOL/USDT")
+                    else "SiftingIO quote midpoint"
+                ),
             }
         now = datetime.now(UTC)
-        for tick in ticks.values():
+        for symbol, tick in ticks.items():
             stamp = datetime.fromisoformat(tick["time"])
             tick["age_seconds"] = max(0.0, (now - stamp).total_seconds())
+            max_age = 600.0 if tick.get("source") == "Last closed 5m candle" else 60.0
+            tick["freshness"] = "FRESH" if tick["age_seconds"] <= max_age else "STALE"
+            tick["health_limit_seconds"] = max_age
 
         # Recalculate candle freshness on every API poll. A health value stored
         # only when an analysis arrives would remain falsely FRESH after a feed stalls.
@@ -333,6 +379,7 @@ class DashboardState:
             "provider": "Kraken + OKX + SiftingIO",
             "status": status,
             "status_message": message,
+            "provider_health": provider_health,
             "server_time": iso(now),
             "last_update": updated,
             "markets": {symbol: {"tick": ticks.get(symbol), "analysis": analyses.get(symbol)}
@@ -345,10 +392,19 @@ def main() -> None:
     if not os.environ.get("SIFTINGIO_API_KEY"):
         raise SystemExit("Set SIFTINGIO_API_KEY before starting the live dashboard.")
     state = DashboardState()
-    client = SiftingIOLiveClient(status_callback=state.set_status)
-    analyzer = SiftingIOLiveAnalyzer(stream_client=client, status_callback=state.set_status)
-    okx_analyzer = OKXLiveAnalyzer(status_callback=state.set_status)
-    kraken_analyzer = KrakenLiveAnalyzer(status_callback=state.set_status)
+    client = SiftingIOLiveClient(
+        status_callback=lambda message: state.set_provider_status("SiftingIO", message)
+    )
+    analyzer = SiftingIOLiveAnalyzer(
+        stream_client=client,
+        status_callback=lambda message: state.set_provider_status("SiftingIO", message),
+    )
+    okx_analyzer = OKXLiveAnalyzer(
+        status_callback=lambda message: state.set_provider_status("OKX", message)
+    )
+    kraken_analyzer = KrakenLiveAnalyzer(
+        status_callback=lambda message: state.set_provider_status("Kraken", message)
+    )
     okx_client = okx_analyzer.stream_client
 
     async def consume_one(source: Any) -> None:

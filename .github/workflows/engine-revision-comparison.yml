@@ -137,6 +137,10 @@ jobs:
               "same_archive_verified": True,
               "same_test_window": True,
               "same_cost_scenarios": True,
+              "setup_sequence_diagnostics": {
+                  "sequential": sequential.get("setup_sequence_diagnostics", {}),
+                  "foundation": foundation.get("setup_sequence_diagnostics", {}),
+              },
               "execution_cost_note": "All spread, slippage and commission values are illustrative stress assumptions, not verified venue quotes.",
               "comparison": comparisons,
               "interpretation_limits": [
@@ -153,6 +157,7 @@ jobs:
           print(json.dumps({
               "status": report["status"],
               "comparisons": len(comparisons),
+              "setup_sequence_diagnostics": report["setup_sequence_diagnostics"],
               "output": str(root / "engine-revision-comparison.json")
           }, indent=2))
           PY

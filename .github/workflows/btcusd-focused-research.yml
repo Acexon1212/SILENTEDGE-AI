@@ -4,8 +4,12 @@ on:
   push:
     branches:
       - foundation
+      - holdout-protection-research
     paths:
+      - ".github/workflows/btcusd-focused-research.yml"
       - "scripts/run_focused_btcusd_research.py"
+      - "scripts/diagnose_btcusd_trend_gates.py"
+      - "tests/test_focused_research_holdout.py"
       - "src/silent_edge_ai/research_strategies.py"
       - "src/silent_edge_ai/causal.py"
       - "tests/test_structure.py"
@@ -23,9 +27,19 @@ on:
         default: "48683336479"
         type: string
       test_days:
-        description: "Out-of-sample days (1-90)"
+        description: "Development-only out-of-sample days (1-90)"
         required: true
         default: 30
+        type: number
+      holdout_days:
+        description: "Final holdout days to reserve (never evaluated)"
+        required: true
+        default: 30
+        type: number
+      embargo_days:
+        description: "Days between development and final holdout"
+        required: true
+        default: 1
         type: number
 
 concurrency:
@@ -41,10 +55,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - name: Check out foundation
+      - name: Check out selected research branch
         uses: actions/checkout@v4
         with:
-          ref: foundation
+          ref: ${{ github.ref }}
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -65,15 +79,19 @@ jobs:
       - name: Run cached focused strategy comparison
         env:
           TEST_DAYS: ${{ inputs.test_days || 30 }}
+          HOLDOUT_DAYS: ${{ inputs.holdout_days || 30 }}
+          EMBARGO_DAYS: ${{ inputs.embargo_days || 1 }}
         run: |
           python scripts/run_focused_btcusd_research.py \
             --archive-dir data/archives/bitfinex \
             --output data/research/btcusd-focused/comparison.json \
-            --test-days "$TEST_DAYS"
+            --test-days "$TEST_DAYS" \\
+            --holdout-days "$HOLDOUT_DAYS" \\
+            --embargo-days "$EMBARGO_DAYS"
       - name: Diagnose trend-continuation gates
         env:
           TEST_DAYS: ${{ inputs.test_days || 30 }}
-        run: python scripts/diagnose_btcusd_trend_gates.py --archive-dir data/archives/bitfinex --output data/research/btcusd-focused/trend-diagnostics.json --test-days "$TEST_DAYS"
+        run: python scripts/diagnose_btcusd_trend_gates.py --archive-dir data/archives/bitfinex --output data/research/btcusd-focused/trend-diagnostics.json --test-days "$TEST_DAYS" --holdout-days "$HOLDOUT_DAYS" --embargo-days "$EMBARGO_DAYS"
       - name: Upload focused research report
         uses: actions/upload-artifact@v4
         with:

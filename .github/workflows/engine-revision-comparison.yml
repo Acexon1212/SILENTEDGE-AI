@@ -3,7 +3,7 @@ name: Sequential engine versus foundation walk-forward comparison
 on:
   push:
     branches:
-      - sequential-confirmation-v2
+      - research-audit/ledger-reconciliation
     paths:
       - ".github/workflows/engine-revision-comparison.yml"
       - "src/silent_edge_ai/**"
@@ -23,10 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - name: Check out sequential engine
+      - name: Check out research-audit engine
         uses: actions/checkout@v4
         with:
-          ref: sequential-confirmation-v2
+          ref: research-audit/ledger-reconciliation
           fetch-depth: 0
 
       - name: Download the same verified Bitfinex BTC/USD archive
@@ -38,14 +38,14 @@ jobs:
           run-id: "48683336479"
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install sequential engine dependencies
+      - name: Install research-audit engine dependencies
         run: python -m pip install -e ".[dev]"
 
-      - name: Run sequential engine walk-forward stress comparison
+      - name: Run research-audit engine walk-forward stress comparison
         run: |
           python scripts/compare_btcusd_signal_policies.py \
             --archive-dir data/archives/bitfinex \
-            --output data/research/sequential-comparison.json \
+            --output data/research/research-audit-comparison.json \
             --test-days 90
 
       - name: Check out unchanged foundation revision
@@ -72,7 +72,7 @@ jobs:
           from pathlib import Path
 
           root = Path("data/research")
-          sequential = json.loads((root / "sequential-comparison.json").read_text())
+          sequential = json.loads((root / "research-audit-comparison.json").read_text())
           foundation = json.loads((root / "foundation-comparison.json").read_text())
           if sequential["archive_manifest"] != foundation["archive_manifest"]:
               raise SystemExit("Archive manifests differ; comparison is invalid")
@@ -108,7 +108,7 @@ jobs:
                   "starting_balance_usd": balance,
                   "cost_scenario": scenario,
                   "foundation": before,
-                  "sequential": after,
+                  "research_audit": after,
                   "delta_sequential_minus_foundation": {
                       metric: (
                           after[metric] - before[metric]
@@ -133,12 +133,12 @@ jobs:
               "test_candles": sequential["test_candles"],
               "archive_manifest": sequential["archive_manifest"],
               "foundation_commit": os.environ["FOUNDATION_SHA"],
-              "sequential_commit": "${{ github.sha }}",
+              "research_audit_commit": "${{ github.sha }}",
               "same_archive_verified": True,
               "same_test_window": True,
               "same_cost_scenarios": True,
               "pipeline_diagnostics": {
-                  "sequential": {
+                  "research_audit": {
                       "setup_sequence": sequential.get("setup_sequence_diagnostics", {}),
                       "signal_actions": sequential.get("signal_action_diagnostics", {}),
                       "smart_money_status": sequential.get("smart_money_status_diagnostics", {}),

@@ -142,3 +142,39 @@ def test_sweep_reversal_uses_sweep_wick_and_consumes_sequence_once():
     assert setup.stop_price == 100.4
     assert abs(setup.target_price - 102.2) < 1e-9
     assert builder(second_time, visible) is None
+
+
+def test_wilder_adx_is_available_after_warmup_and_detects_directional_trend():
+    from silent_edge_ai.research_strategies import _adx_last
+
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    candles = tuple(
+        Candle(
+            start + timedelta(hours=index),
+            100.0 + index,
+            101.0 + index,
+            99.5 + index,
+            100.8 + index,
+            100.0,
+        )
+        for index in range(60)
+    )
+    value = _adx_last(candles, period=14)
+    assert value is not None
+    assert value > 20.0
+
+
+def test_trend_pullback_experiment_rejects_unapproved_parameter_values():
+    import pytest
+    from silent_edge_ai.research_strategies import build_trend_pullback_experiment_builder
+
+    with pytest.raises(ValueError, match="target_r"):
+        build_trend_pullback_experiment_builder(
+            name="bad", target_r=1.8, adx_threshold=None,
+            analysis_cache={}, setup_cache={},
+        )
+    with pytest.raises(ValueError, match="ADX threshold"):
+        build_trend_pullback_experiment_builder(
+            name="bad", target_r=1.5, adx_threshold=18.0,
+            analysis_cache={}, setup_cache={},
+        )

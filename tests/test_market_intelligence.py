@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 from silent_edge_ai.market_intelligence import summarize_market_intelligence
-from silent_edge_ai.signals import EvidenceGroup, REQUIRED_GROUPS
+from silent_edge_ai.signals import EvidenceGroup
 
 
 def complete_votes(value=1):

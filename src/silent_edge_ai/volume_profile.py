@@ -28,6 +28,8 @@ class TradeVolumeProfile:
 
     def add(self, tick: TradeTick) -> bool:
         """Store one observed trade; return False for duplicate or late IDs."""
+        if tick.quantity <= 0:
+            return False
         with self._lock:
             if tick.trade_id is not None:
                 seen = self._seen.setdefault(tick.symbol, OrderedDict())

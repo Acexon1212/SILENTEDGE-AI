@@ -249,7 +249,7 @@ def generate_signal(
     if risk_distance > atr * policy.max_stop_atr_multiple:
         return wait(
             "WAIT: structural stop is too far from entry "
-            f"({risk_distance / atr:.2f} ATR; maximum {policy.max_stop_atr_multiple:.2f} ATR)"
+            f"({risk_distance / atr:.3f} ATR; maximum {policy.max_stop_atr_multiple:.3f} ATR)"
         )
 
     reasons.append(f"directional alignment score: {score}/100")

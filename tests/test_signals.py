@@ -89,6 +89,19 @@ def test_core_trend_pullback_groups_are_sufficient_without_smart_money():
 
 
 
+def test_structural_stop_wait_message_shows_precision_near_atr_limit():
+    result = generate_signal(
+        symbol="BTC/USD",
+        category=MarketCategory.CRYPTO,
+        votes=all_votes(1),
+        entry_price=100.0,
+        atr=1.0,
+        structure_stop=96.999,
+    )
+    assert result.action == SignalAction.WAIT
+    assert any("3.001 ATR; maximum 3.000 ATR" in reason for reason in result.reasons)
+
+
 def test_structural_stop_beyond_maximum_atr_distance_forces_wait():
     result = generate_signal(
         symbol="BTC/USD",

@@ -48,6 +48,16 @@ def _financial_metrics(trades, initial_equity: float) -> dict:
     }
 
 
+def _reserve_final_holdout(dataset, *, holdout_size: int, embargo_size: int):
+    """Return a development-only dataset plus excluded embargo and holdout."""
+    development, embargo, holdout = chronological_holdout_split(
+        dataset.candles,
+        holdout_size=holdout_size,
+        embargo_size=embargo_size,
+    )
+    return replace(dataset, candles=development), embargo, holdout
+
+
 def _cscv_pbo_summary(variants, *, breakeven_variants=()) -> dict:
     """Apply CSCV to aligned per-fold returns for every tested policy variant."""
     returns_by_strategy = {}
@@ -378,21 +388,16 @@ def main() -> None:
     test_candles = CANDLES_PER_DAY * args.test_days
     holdout_size = CANDLES_PER_DAY * args.holdout_days
     embargo_size = CANDLES_PER_DAY * args.embargo_days
-    development_candles, embargo_candles, final_holdout_candles = (
-        chronological_holdout_split(
-            datasets["5m"].candles,
-            holdout_size=holdout_size,
-            embargo_size=embargo_size,
-        )
+    selection_5m, embargo_candles, final_holdout_candles = _reserve_final_holdout(
+        datasets["5m"],
+        holdout_size=holdout_size,
+        embargo_size=embargo_size,
     )
-    development_count = len(development_candles)
+    development_count = selection_5m.candle_count
     if development_count <= test_candles + 200:
         raise ValueError("Insufficient development history before the reserved final holdout")
     selection_datasets = dict(datasets)
-    selection_datasets["5m"] = replace(
-        datasets["5m"],
-        candles=development_candles,
-    )
+    selection_datasets["5m"] = selection_5m
 
     baseline = SIGNAL_CONFIGS[MarketCategory.CRYPTO]
     optional_sm = replace(

@@ -104,3 +104,49 @@ def test_spot_only_cash_mode_caps_position_to_available_cash():
     )
     assert len(result.trades) == 1
     assert result.trades[0].quantity <= 10 / result.trades[0].entry_price
+
+
+
+def test_optional_breakeven_stop_arms_only_for_the_next_candle_long():
+    data = candles([
+        (100, 102, 99, 101),
+        (100, 101, 99, 100),
+        (100, 105, 100, 104),
+    ])
+    setup = BacktestSetup(data[0].timestamp, 1, 98, 104)
+
+    result = run_backtest(data, [setup], config(breakeven_trigger_r=1.0))
+
+    assert len(result.trades) == 1
+    assert result.trades[0].exit_reason == "BREAKEVEN_STOP"
+    assert result.trades[0].exit_price == 100
+
+
+def test_optional_breakeven_stop_works_for_short_positions():
+    data = candles([
+        (100, 101, 98, 99),
+        (100, 101, 99, 100),
+        (100, 100, 95, 96),
+    ])
+    setup = BacktestSetup(data[0].timestamp, -1, 102, 96)
+
+    result = run_backtest(data, [setup], config(breakeven_trigger_r=1.0))
+
+    assert len(result.trades) == 1
+    assert result.trades[0].exit_reason == "BREAKEVEN_STOP"
+    assert result.trades[0].exit_price == 100
+
+
+def test_breakeven_exit_is_disabled_by_default_and_rejects_invalid_trigger():
+    data = candles([
+        (100, 102, 99, 101),
+        (100, 101, 99, 100),
+        (100, 105, 100, 104),
+    ])
+    setup = BacktestSetup(data[0].timestamp, 1, 98, 104)
+
+    unchanged = run_backtest(data, [setup], config())
+    assert unchanged.trades[0].exit_reason == "STOP (pessimistic same-candle ordering)"
+
+    with pytest.raises(ValueError, match="breakeven_trigger_r"):
+        config(breakeven_trigger_r=0)

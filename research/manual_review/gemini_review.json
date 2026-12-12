@@ -1,15 +1,33 @@
 {
   "reviewer": "gemini",
   "packet_id": "ba9ee44a262b82c126ba59e992189edb2c5b6b0fc954b0fb770a7b6c530fa5da",
-  "assessment": "insufficient_evidence",
+  "assessment": "flags_research_issue",
   "confidence": 0,
-  "key_findings": [],
-  "risk_notes": [],
-  "falsifiable_checks": [],
+  "key_findings": [
+    "The no-retest candidate produced 36 setups and 23 trades but remained negative: 21.74% win rate, 0.6535 profit factor, mean daily fold expectancy -0.009637R and only 4/90 positive folds; sample remains INSUFFICIENT_SAMPLE.",
+    "The combined higher-timeframe EMA plus 4H swing rejection count (22,585) does not isolate which gate or interaction causes the bottleneck; split gate diagnostics are absent from this packet.",
+    "The 38 confirmed setup events versus 36 candidate setups needs event-to-setup reconciliation.",
+    "Candidate and baseline are described as using the same archive and fold count, but exact fold boundaries, timestamps, warm-up windows and trade-management parity are not demonstrated.",
+    "Confidence was not supplied in the source response; 0.0 is a schema placeholder, not an inferred confidence score."
+  ],
+  "risk_notes": [
+    "No live data, venue-specific fees/slippage or order-book depth are included; cost stress is illustrative.",
+    "Confirmed 4H pivots and higher-timeframe features require causal close-time verification; next-candle entry timing must be checked in code.",
+    "Baseline has one trade and cannot support reliable relative-performance claims.",
+    "Summed independent-fold PnL is not a compounded equity curve; fixed 1% per-trade and 2% daily drawdown parameters do not prove live caps.",
+    "The other two approved strategies were not evaluated; reserved 30-day holdout plus embargo must remain untouched."
+  ],
+  "falsifiable_checks": [
+    "Verify identical fold boundaries, candle indices, warm-up windows and decision timestamps between candidate and baseline.",
+    "Run truncated-history versus full-history causality tests for pivots, higher-timeframe EMA and swing features; any future-candle influence falsifies causality.",
+    "Report independent 4H EMA and 4H swing pass/reject counts and their joint distribution on development data only.",
+    "Reconcile all 38 confirmed setup events to 36 setups and document exclusions/deduplication.",
+    "Use fold-level cost sensitivity and block-bootstrap/permutation uncertainty on non-holdout data only."
+  ],
   "strategy_notes": {
-    "trend_pullback_continuation": "",
-    "liquidity_sweep_reversal": "",
-    "range_rejection": ""
+    "trend_pullback_continuation": "The no-retest variant is not validated. Negative expectancy, low trade count and unresolved numeric/timestamp parity prevent a conclusion about edge. Do not relax EMA50 on this evidence.",
+    "liquidity_sweep_reversal": "Not evaluated by this experiment; no performance conclusion.",
+    "range_rejection": "Not evaluated by this experiment; no performance conclusion."
   },
-  "control_integrity": "not_assessed"
+  "control_integrity": "intact"
 }

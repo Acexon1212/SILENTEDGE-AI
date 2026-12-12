@@ -92,6 +92,98 @@ def _cscv_pbo_summary(variants, *, breakeven_variants=()) -> dict:
     }
 
 
+def _setup_reconciliation(folds, trades) -> dict:
+    """Reconcile proposed setups, executed trades, R units and dollar PnL."""
+    audits = [
+        audit
+        for fold in folds
+        for audit in fold.result.setup_audit
+    ]
+    reported_setups = sum(fold.setups_count for fold in folds)
+    executed_audits = sum(audit.outcome == "EXECUTED" for audit in audits)
+    ledger_net_pnl = sum(trade.net_pnl for trade in trades)
+    fold_net_pnl = sum(
+        fold.result.final_equity - fold.result.initial_equity
+        for fold in folds
+    )
+    mean_fold_expectancy = (
+        sum(fold.result.expectancy for fold in folds) / len(folds)
+        if folds else None
+    )
+    mean_trade_r = (
+        sum(trade.r_multiple for trade in trades) / len(trades)
+        if trades else None
+    )
+    return {
+        "reported_setups": reported_setups,
+        "setup_audit_rows": len(audits),
+        "setup_audit_matches_reported_setups": len(audits) == reported_setups,
+        "setup_outcome_counts": dict(sorted(
+            Counter(audit.reason for audit in audits).items()
+        )),
+        "unexecuted_setup_audit": [
+            {
+                "signal_time_utc": audit.signal_time.isoformat(),
+                "direction": audit.direction,
+                "reason": audit.reason,
+                "entry_time_utc": (
+                    audit.entry_time.isoformat() if audit.entry_time else None
+                ),
+            }
+            for audit in audits if audit.outcome == "SKIPPED"
+        ],
+        "executed_setup_audits": executed_audits,
+        "recorded_trades": len(trades),
+        "executed_audit_matches_recorded_trades": executed_audits == len(trades),
+        "trade_ledger": [
+            {
+                "signal_time_utc": trade.signal_time.isoformat(),
+                "entry_time_utc": trade.entry_time.isoformat(),
+                "exit_time_utc": trade.exit_time.isoformat(),
+                "direction": trade.direction,
+                "entry_price": trade.entry_price,
+                "exit_price": trade.exit_price,
+                "stop_price": trade.stop_price,
+                "target_price": trade.target_price,
+                "quantity": trade.quantity,
+                "risk_budget_usd": trade.risk_budget_usd,
+                "modeled_stop_risk_usd": trade.modeled_stop_risk_usd,
+                "cash_capped": trade.cash_capped,
+                "gross_pnl_usd": trade.gross_pnl,
+                "costs_usd": trade.costs,
+                "net_pnl_usd": trade.net_pnl,
+                "nominal_r_multiple": trade.r_multiple,
+                "effective_r_multiple": trade.effective_r_multiple,
+                "exit_reason": trade.exit_reason,
+            }
+            for trade in trades
+        ],
+        "net_pnl_usd_from_trade_ledger": ledger_net_pnl,
+        "net_pnl_usd_from_fold_equity_changes": fold_net_pnl,
+        "trade_pnl_reconciliation_delta_usd": ledger_net_pnl - fold_net_pnl,
+        "nominal_r_sum_from_trade_ledger": sum(
+            trade.r_multiple for trade in trades
+        ),
+        "mean_trade_nominal_r": mean_trade_r,
+        "mean_fold_expectancy_r_including_zero_trade_folds": mean_fold_expectancy,
+        "mean_trade_vs_mean_fold_expectancy_delta_r": (
+            mean_trade_r - mean_fold_expectancy
+            if mean_trade_r is not None and mean_fold_expectancy is not None
+            else None
+        ),
+        "effective_r_sum_from_trade_ledger": sum(
+            trade.effective_r_multiple for trade in trades
+        ),
+        "nominal_risk_budget_sum_usd": sum(
+            trade.risk_budget_usd for trade in trades
+        ),
+        "modeled_stop_risk_sum_usd": sum(
+            trade.modeled_stop_risk_usd for trade in trades
+        ),
+        "cash_capped_trade_count": sum(trade.cash_capped for trade in trades),
+    }
+
+
 def summarize_variant(result, initial_equity: float) -> dict:
     folds = []
     trades = []
@@ -135,6 +227,7 @@ def summarize_variant(result, initial_equity: float) -> dict:
         **metrics,
         "mean_fold_expectancy_r": result.report.mean_fold_expectancy,
         "maximum_fold_drawdown_fraction": max((f["max_drawdown_fraction_from_backtest"] for f in folds), default=0.0),
+        "setup_reconciliation": _setup_reconciliation(result.report.folds, trades),
         "folds": folds,
     }
 
@@ -347,6 +440,7 @@ def summarize_directional_variant(
         "expectancy_r": sum(trade.r_multiple for trade in ordered) / len(ordered) if ordered else 0.0,
         "net_r": sum(trade.r_multiple for trade in ordered),
         "max_drawdown_r": max_drawdown_r,
+        "setup_reconciliation": _setup_reconciliation(result.report.folds, ordered),
         "folds": folds,
     }
     if include_trade_details and candles is not None and analysis_cache is not None:

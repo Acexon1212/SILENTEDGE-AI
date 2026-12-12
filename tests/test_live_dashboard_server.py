@@ -34,8 +34,8 @@ def test_live_analyzer_history_snapshot_is_immutable_copy():
 
 
 def test_support_resistance_uses_nearest_confirmed_swings_on_each_side_of_price():
-    from types import SimpleNamespace
     from scripts.serve_siftingio_dashboard import support_resistance_levels
+    from types import SimpleNamespace
 
     swings = [
         SimpleNamespace(kind="LOW", price=95.0),

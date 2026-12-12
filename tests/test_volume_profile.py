@@ -21,7 +21,7 @@ def test_profile_aggregates_observed_base_volume_and_taker_sides():
     profile = TradeVolumeProfile()
     for item in (
         trade(100, 1.0, "buy", "1"),
-        trade(101, 3.0, "sell", "2"),
+        trade(100.5, 3.0, "sell", "2"),
         trade(102, 2.0, "buy", "3"),
     ):
         assert profile.add(item)

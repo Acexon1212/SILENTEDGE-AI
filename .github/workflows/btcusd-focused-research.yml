@@ -5,6 +5,7 @@ on:
     branches:
       - foundation
       - holdout-protection-research
+      - trend-pullback-layered-research
     paths:
       - ".github/workflows/btcusd-focused-research.yml"
       - "scripts/run_focused_btcusd_research.py"

@@ -410,6 +410,7 @@ def analyze_market(
         atr_value=five_minute.atr,
         rsi_value=five_minute.rsi,
         timeframe_directions=[evidence[key].direction for key in REQUIRED_TIMEFRAMES],
+        confirmation_structure=structure_5m,
     )
     if (
         (category == MarketCategory.FOREX and latest_session.market_status != "OPEN")

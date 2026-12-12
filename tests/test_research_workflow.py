@@ -1,4 +1,5 @@
 """Tests for the complete offline archive experiment workflow."""
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -39,6 +40,10 @@ def test_workflow_imports_runs_persists_and_exports(tmp_path):
             side_effect=[datasets[tf] for tf in ("4h", "1h", "15m", "5m")],
         ) as combiner,
         patch(
+            "silent_edge_ai.research_workflow.partition_final_holdout",
+            return_value=(datasets, {"status": "SEALED_NOT_EVALUATED"}),
+        ) as partitioner,
+        patch(
             "silent_edge_ai.research_workflow.run_strategy_experiments",
             return_value=report,
         ) as runner,
@@ -56,12 +61,14 @@ def test_workflow_imports_runs_persists_and_exports(tmp_path):
             initial_train_size=100,
             test_size=20,
             registry=registry,
+            final_holdout_start=datetime(2026, 12, 1, 8, tzinfo=UTC),
             dashboard_path=dashboard,
         )
 
     assert importer.call_count == 4
     assert all(call.kwargs["symbol"] == "BTC/USD" for call in importer.call_args_list)
     assert combiner.call_count == 4
+    partitioner.assert_called_once()
     runner.assert_called_once()
     assert runner.call_args.args[0] == datasets
     registry.save.assert_called_once_with(
@@ -69,11 +76,13 @@ def test_workflow_imports_runs_persists_and_exports(tmp_path):
         datasets_by_timeframe=datasets,
         category=MarketCategory.CRYPTO,
         backtest_config=config(),
+        holdout_manifest={"status": "SEALED_NOT_EVALUATED"},
     )
     exporter.assert_called_once_with(registry, dashboard, limit=50)
     assert result.report is report
     assert result.stored_experiment is stored
     assert result.dashboard_path == dashboard
+    assert result.holdout_manifest["status"] == "SEALED_NOT_EVALUATED"
     assert set(result.datasets_by_timeframe) == {"4h", "1h", "15m", "5m"}
 
 
@@ -91,6 +100,7 @@ def test_workflow_rejects_missing_timeframe_before_import(tmp_path):
                 initial_train_size=100,
                 test_size=20,
                 registry=MagicMock(),
+                final_holdout_start=datetime(2026, 12, 1, 8, tzinfo=UTC),
             )
     importer.assert_not_called()
 
@@ -111,5 +121,6 @@ def test_workflow_rejects_empty_archive_list(tmp_path):
                 initial_train_size=100,
                 test_size=20,
                 registry=MagicMock(),
+                final_holdout_start=datetime(2026, 12, 1, 8, tzinfo=UTC),
             )
     importer.assert_not_called()

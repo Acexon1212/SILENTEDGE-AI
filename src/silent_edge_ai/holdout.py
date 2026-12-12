@@ -7,6 +7,7 @@ access control: the original archive files must still be stored securely.
 from __future__ import annotations
 
 import hashlib
+from itertools import pairwise
 import json
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
@@ -36,7 +37,7 @@ def _digest_candles(candles) -> str:
 def _gap_summary(candles, interval: timedelta) -> tuple[int, int]:
     gaps = 0
     missing = 0
-    for previous, current in zip(candles, candles[1:]):
+    for previous, current in pairwise(candles):
         steps = int((current.timestamp - previous.timestamp) / interval)
         if steps > 1:
             gaps += 1
@@ -82,7 +83,7 @@ def partition_final_holdout(
             raise ValueError(f"{timeframe} dataset is empty")
         if any(
             current.timestamp <= previous.timestamp
-            for previous, current in zip(candles, candles[1:])
+            for previous, current in pairwise(candles)
         ):
             raise ValueError(f"{timeframe} candles must be strictly chronological")
 

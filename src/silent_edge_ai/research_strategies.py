@@ -81,6 +81,149 @@ def _trend_continuation(
     return _make_setup(analysis, candles, decision_time, four_hour) if aligned else None
 
 
+
+def _adx_last(candles: tuple[Candle, ...], period: int = 14) -> float | None:
+    """Causal Wilder ADX from closed candles; None until fully warmed up."""
+    if len(candles) < period * 2 + 1:
+        return None
+    trs, plus_dm, minus_dm = [], [], []
+    for previous, current in zip(candles, candles[1:]):
+        up = current.high - previous.high
+        down = previous.low - current.low
+        plus_dm.append(up if up > down and up > 0 else 0.0)
+        minus_dm.append(down if down > up and down > 0 else 0.0)
+        trs.append(max(
+            current.high - current.low,
+            abs(current.high - previous.close),
+            abs(current.low - previous.close),
+        ))
+    tr_sum = sum(trs[:period])
+    plus_sum = sum(plus_dm[:period])
+    minus_sum = sum(minus_dm[:period])
+    dx_values = []
+    for index in range(period - 1, len(trs)):
+        if index >= period:
+            tr_sum = tr_sum - tr_sum / period + trs[index]
+            plus_sum = plus_sum - plus_sum / period + plus_dm[index]
+            minus_sum = minus_sum - minus_sum / period + minus_dm[index]
+        if tr_sum <= 0:
+            dx_values.append(0.0)
+            continue
+        plus_di = 100.0 * plus_sum / tr_sum
+        minus_di = 100.0 * minus_sum / tr_sum
+        denominator = plus_di + minus_di
+        dx_values.append(0.0 if denominator <= 0 else
+                         100.0 * abs(plus_di - minus_di) / denominator)
+    if len(dx_values) < period:
+        return None
+    current_adx = sum(dx_values[:period]) / period
+    for value in dx_values[period:]:
+        current_adx = ((current_adx * (period - 1)) + value) / period
+    return current_adx
+
+
+def build_trend_pullback_experiment_builder(
+    *,
+    name: str,
+    target_r: float,
+    adx_threshold: float | None,
+    analysis_cache: dict[datetime, object],
+    setup_cache: dict[tuple[str, datetime], BacktestSetup | None],
+):
+    """Experimental layered pullback; does not alter the three core strategies."""
+    if target_r not in (1.5, 2.0):
+        raise ValueError("target_r must be 1.5 or 2.0")
+    if adx_threshold not in (None, 20.0, 25.0):
+        raise ValueError("ADX threshold must be None, 20, or 25")
+
+    from silent_edge_ai.indicators import ema
+
+    def build(decision_time: datetime, visible: Mapping[str, tuple[Candle, ...]]):
+        key = (name, decision_time)
+        if key in setup_cache:
+            return setup_cache[key]
+        analysis = analysis_cache[decision_time]
+        four_hour = analysis.timeframes["4h"].direction
+        one_hour = analysis.timeframes["1h"].direction
+        five = analysis.timeframes["5m"]
+        fifteen = visible["15m"]
+        five_candles = visible["5m"]
+        setup = None
+        if (
+            four_hour in (-1, 1) and one_hour == four_hour
+            and len(fifteen) >= 52 and len(five_candles) >= 3
+            and five.ema_20 is not None and five.ema_50 is not None
+        ):
+            if adx_threshold is None or (
+                (adx_value := _adx_last(visible["1h"])) is not None
+                and adx_value >= adx_threshold
+            ):
+                closes = [c.close for c in fifteen]
+                highs = [c.high for c in fifteen]
+                lows = [c.low for c in fifteen]
+                fast_values = ema(closes, 20)
+                slow_values = ema(closes, 50)
+                atr_values = market_pipeline.atr(highs, lows, closes, 14)
+                direction = four_hour
+                # A pullback must touch the 15m EMA20 within 0.25 ATR.
+                # It is invalidated if any later close crosses EMA50.
+                touch_index = None
+                for index in range(max(49, len(fifteen) - 4), len(fifteen)):
+                    fast, slow, current_atr = (
+                        fast_values[index], slow_values[index], atr_values[index]
+                    )
+                    if fast is None or slow is None or current_atr is None or current_atr <= 0:
+                        continue
+                    candle = fifteen[index]
+                    tolerance = 0.25 * current_atr
+                    touched = (
+                        abs(candle.low - fast) <= tolerance
+                        if direction == 1 else abs(candle.high - fast) <= tolerance
+                    )
+                    held_ema50 = candle.close > slow if direction == 1 else candle.close < slow
+                    if touched and held_ema50:
+                        touch_index = index
+                if touch_index is not None:
+                    valid_hold = all(
+                        (fifteen[i].close > slow_values[i] if direction == 1
+                         else fifteen[i].close < slow_values[i])
+                        for i in range(touch_index, len(fifteen))
+                        if slow_values[i] is not None
+                    )
+                    latest = five_candles[-1]
+                    previous = five_candles[-2]
+                    confirmation = (
+                        latest.close > latest.open and latest.close > previous.high
+                        and five.ema_20 > five.ema_50 and latest.close > five.ema_20
+                        if direction == 1 else
+                        latest.close < latest.open and latest.close < previous.low
+                        and five.ema_20 < five.ema_50 and latest.close < five.ema_20
+                    )
+                    events = [
+                        event for event in analysis.structure_15m.events
+                        if event.kind == "BOS"
+                    ]
+                    matching_bos = bool(events) and events[-1].direction == (
+                        "BULLISH" if direction == 1 else "BEARISH"
+                    )
+                    atr5 = five.atr
+                    if valid_hold and confirmation and matching_bos and atr5 is not None and atr5 > 0:
+                        swings = analysis.structure_5m.swings
+                        if direction == 1:
+                            levels = [s.price for s in swings if s.kind == "LOW" and s.price < latest.close]
+                            stop = max(levels) - 0.2 * atr5 if levels else latest.close - 1.5 * atr5
+                        else:
+                            levels = [s.price for s in swings if s.kind == "HIGH" and s.price > latest.close]
+                            stop = min(levels) + 0.2 * atr5 if levels else latest.close + 1.5 * atr5
+                        risk = abs(latest.close - stop)
+                        if 0 < risk <= 3.0 * atr5:
+                            target = latest.close + direction * target_r * risk
+                            setup = BacktestSetup(decision_time, direction, stop, target)
+        setup_cache[key] = setup
+        return setup
+
+    return build
+
 def _sweep_reversal(
     analysis: object, candles: tuple[Candle, ...], decision_time: datetime
 ) -> BacktestSetup | None:

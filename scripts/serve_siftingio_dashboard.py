@@ -10,6 +10,7 @@ import hmac
 import json
 import os
 import threading
+from copy import deepcopy
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from enum import Enum
@@ -243,8 +244,8 @@ class DashboardState:
 
     def snapshot(self, client: SiftingIOLiveClient, okx_client: Any | None = None) -> dict[str, Any]:
         with self.lock:
-            ticks = dict(self.ticks)
-            analyses = dict(self.analyses)
+            ticks = deepcopy(self.ticks)
+            analyses = deepcopy(self.analyses)
             status = self.status
             message = self.status_message
             updated = self.updated_at
@@ -260,6 +261,72 @@ class DashboardState:
         for tick in ticks.values():
             stamp = datetime.fromisoformat(tick["time"])
             tick["age_seconds"] = max(0.0, (now - stamp).total_seconds())
+
+        # Recalculate candle freshness on every API poll. A health value stored
+        # only when an analysis arrives would remain falsely FRESH after a feed stalls.
+        for symbol, analysis in analyses.items():
+            timeframe_rows = analysis.get("timeframes", {})
+            stale_timeframes: list[str] = []
+            unknown_timeframes: list[str] = []
+            market_closed = analysis.get("market_status") == "CLOSED"
+            for timeframe, interval in TIMEFRAME_DELTAS.items():
+                row = timeframe_rows.get(timeframe)
+                if not isinstance(row, dict) or not row.get("closed_at"):
+                    unknown_timeframes.append(timeframe)
+                    continue
+                try:
+                    closed_at = datetime.fromisoformat(row["closed_at"])
+                    if closed_at.tzinfo is None:
+                        raise ValueError("closed_at must be timezone-aware")
+                    age_seconds = max(0.0, (now - closed_at.astimezone(UTC)).total_seconds())
+                except (TypeError, ValueError):
+                    unknown_timeframes.append(timeframe)
+                    continue
+                row["close_age_seconds"] = age_seconds
+                if market_closed:
+                    row["freshness"] = "MARKET_CLOSED"
+                elif age_seconds <= max(90.0, 2.0 * interval.total_seconds()):
+                    row["freshness"] = "FRESH"
+                else:
+                    row["freshness"] = "STALE"
+                    stale_timeframes.append(timeframe)
+
+            if market_closed:
+                health_status = "MARKET_CLOSED"
+                health_reasons = ["Market calendar reports the market is closed."]
+            elif stale_timeframes:
+                health_status = "STALE"
+                health_reasons = [
+                    "No fresh closed-candle update for: " + ", ".join(stale_timeframes)
+                ]
+            elif unknown_timeframes:
+                health_status = "UNKNOWN"
+                health_reasons = [
+                    "Closed-candle timestamps unavailable for: "
+                    + ", ".join(unknown_timeframes)
+                ]
+            else:
+                health_status = "HEALTHY"
+                health_reasons = []
+            analysis["health"] = {
+                "status": health_status,
+                "reasons": health_reasons,
+            }
+
+            if health_status != "HEALTHY":
+                signal = analysis.get("signal")
+                if isinstance(signal, dict):
+                    signal["action"] = "WAIT"
+                    signal["strength"] = "NONE"
+                    signal["entry"] = None
+                    signal["stop"] = None
+                    signal["tp1"] = None
+                    signal["tp2"] = None
+                    reasons = list(signal.get("reasons") or [])
+                    reasons.extend(
+                        reason for reason in health_reasons if reason not in reasons
+                    )
+                    signal["reasons"] = reasons
         return {
             "product": "SILENT EDGE AI",
             "mode": "READ_ONLY",

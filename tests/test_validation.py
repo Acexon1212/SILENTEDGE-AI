@@ -98,4 +98,6 @@ def test_cscv_rejects_misaligned_or_nonfinite_strategy_returns():
     with pytest.raises(ValueError, match="equal lengths"):
         probability_of_backtest_overfitting({"a": [1, 2], "b": [1]})
     with pytest.raises(ValueError, match="finite"):
-        probability_of_backtest_overfitting({"a": [1, nan], "b": [1, 2]})
+        probability_of_backtest_overfitting(
+            {"a": [1, nan], "b": [1, 2]}, number_of_slices=2
+        )

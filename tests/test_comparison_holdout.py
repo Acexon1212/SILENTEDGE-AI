@@ -1,8 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
+from scripts.compare_btcusd_signal_policies import _reserve_final_holdout
 from silent_edge_ai.archive_manager import HistoricalDataset
 from silent_edge_ai.models import Candle
-from scripts.compare_btcusd_signal_policies import _reserve_final_holdout
 
 
 def test_comparison_holdout_reservation_removes_final_period_from_policy_dataset():

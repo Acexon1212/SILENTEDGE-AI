@@ -153,3 +153,41 @@ def test_dashboard_snapshot_marks_stale_quote_and_keeps_provider_health():
     assert tick["freshness"] == "STALE"
     assert tick["age_seconds"] >= 180
     assert snapshot["provider_health"]["SiftingIO"]["status"] == "CONNECTED"
+
+
+def test_degraded_provider_forces_market_analysis_to_wait():
+    from scripts.serve_siftingio_dashboard import DashboardState
+
+    now = datetime.now(UTC)
+    close = now - timedelta(seconds=20)
+    state = DashboardState()
+    state.set_provider_status("Kraken", "Kraken BTC/USD data error: timeout")
+    state.ticks["BTC/USD"] = {
+        "price": 100.0,
+        "time": now.isoformat(),
+        "source": "Last closed 5m candle",
+    }
+    state.analyses["BTC/USD"] = {
+        "analysis_time": now.isoformat(),
+        "market_status": "OPEN_24_7",
+        "timeframes": {
+            timeframe: {"closed_at": close.isoformat()}
+            for timeframe in ("5m", "15m", "1h", "4h")
+        },
+        "signal": {
+            "action": "BUY",
+            "strength": "STRONG",
+            "entry": 100.0,
+            "stop": 98.0,
+            "tp1": 104.0,
+            "tp2": 108.0,
+            "reasons": [],
+        },
+    }
+
+    snapshot = state.snapshot(SimpleNamespace(latest_ticks={}))
+    analysis = snapshot["markets"]["BTC/USD"]["analysis"]
+
+    assert analysis["health"]["status"] == "PROVIDER_DEGRADED"
+    assert analysis["signal"]["action"] == "WAIT"
+    assert analysis["signal"]["entry"] is None

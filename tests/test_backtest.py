@@ -141,7 +141,7 @@ def test_breakeven_exit_is_disabled_by_default_and_rejects_invalid_trigger():
     data = candles([
         (100, 102, 99, 101),
         (100, 101, 99, 100),
-        (100, 105, 100, 104),
+        (100, 103, 97, 99),
     ])
     setup = BacktestSetup(data[0].timestamp, 1, 98, 104)
 

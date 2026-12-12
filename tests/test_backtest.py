@@ -187,3 +187,33 @@ def test_daily_drawdown_halt_blocks_later_same_day_entries():
 
     assert len(result.trades) == 1
     assert result.daily_drawdown_halts == 1
+
+
+def test_daily_drawdown_halts_on_floating_loss_after_prior_realized_losses():
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    rows = [
+        (100, 101, 99, 100),
+        (100, 101, 90, 90),
+        (100, 101, 99, 100),
+        (100, 101, 90, 90),
+        (100, 101, 99.5, 100),
+    ]
+    data = [
+        Candle(
+            start + timedelta(minutes=i),
+            open_price, high, low, close, 100,
+        )
+        for i, (open_price, high, low, close) in enumerate(rows)
+    ]
+    setups = [
+        BacktestSetup(data[index].timestamp, 1, 90, 120)
+        for index in (0, 2, 4)
+    ]
+
+    result = run_backtest(data, setups, config())
+
+    assert len(result.trades) == 3
+    assert result.trades[-1].exit_reason == "DAILY_DRAWDOWN_HALT"
+    assert result.trades[-1].exit_price == 99.5
+    assert result.daily_drawdown_halts == 1
+    assert result.final_equity < 9_800

@@ -189,17 +189,18 @@ def run_backtest(
                 else:
                     # For a position carried into a new UTC day, reset the
                     # baseline to its mark-to-market value at this candle open.
-                    open_mark = (
-                        (candle.open - entry) * quantity * setup.direction
+                    prior_close = candles[index - 1].close
+                    close_mark = (
+                        (prior_close - entry) * quantity * setup.direction
                     )
-                    open_exit_cost = (
+                    close_exit_cost = (
                         config.spread_price * quantity
-                        + candle.open * quantity * config.slippage_fraction
-                        + (entry + candle.open) * quantity
+                        + prior_close * quantity * config.slippage_fraction
+                        + (entry + prior_close) * quantity
                         * config.commission_fraction_per_side
                     )
                     daily_start_equity[candle_day] = max(
-                        equity + open_mark - open_exit_cost, 0.0
+                        equity + close_mark - close_exit_cost, 0.0
                     )
 
             if setup.direction == 1:

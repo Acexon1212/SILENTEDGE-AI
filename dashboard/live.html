@@ -207,9 +207,22 @@ function renderVolumeProfile(a){
 }
 
 function drawChart(a,tick){const canvas=$('chart'),ctx=canvas.getContext('2d'),rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;canvas.width=Math.max(1,rect.width*dpr);canvas.height=Math.max(1,rect.height*dpr);ctx.scale(dpr,dpr);const w=rect.width,h=rect.height;ctx.clearRect(0,0,w,h);ctx.strokeStyle='#243346';ctx.fillStyle='#8fa1b7';ctx.font='10px system-ui';const x=a?.timeframes?.[tf],bars=x?.candles||[];if(!bars.length){ctx.fillText('Waiting for verified closed candles…',14,28);return}
-const left=10,right=62,top=14,bottom=24,cw=w-left-right,ch=h-top-bottom,shown=bars.slice(-Math.min(90,bars.length)),lo=Math.min(...shown.map(b=>b.low)),hi=Math.max(...shown.map(b=>b.high)),span=hi-lo||Math.max(hi*.001,.00001),y=p=>top+(hi-p)/span*ch,step=cw/shown.length,bw=Math.max(2,step*.62);
+const profileKey=vpMode==='session'?'utc_session':vpMode==='anchored'?'recent_trades':'stream_window',profile=a?.volume_profile?.[profileKey]||a?.volume_profile?.stream_window,hasTradeProfile=profile?.status==='READY',left=10,right=hasTradeProfile?140:62,top=14,bottom=24,cw=w-left-right,ch=h-top-bottom,shown=bars.slice(-Math.min(90,bars.length)),lo=Math.min(...shown.map(b=>b.low)),hi=Math.max(...shown.map(b=>b.high)),span=hi-lo||Math.max(hi*.001,.00001),y=p=>top+(hi-p)/span*ch,step=cw/shown.length,bw=Math.max(2,step*.62);
 for(let i=0;i<=4;i++){const yy=top+ch*i/4;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(left+cw,yy);ctx.stroke();ctx.fillText(fmt(hi-span*i/4,selected.includes('JPY')?3:5),left+cw+5,yy+3)}
 shown.forEach((b,i)=>{const xx=left+i*step+step/2,up=b.close>=b.open;ctx.strokeStyle=up?'#35c99a':'#f07883';ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.moveTo(xx,y(b.high));ctx.lineTo(xx,y(b.low));ctx.stroke();const yo=y(Math.max(b.open,b.close)),bh=Math.max(1,Math.abs(y(b.open)-y(b.close)));ctx.fillRect(xx-bw/2,yo,bw,bh)});
+if(hasTradeProfile){
+ const maxVol=Math.max(0,...profile.rows.map(r=>r.volume)),barX=left+cw+48,barW=right-56;
+ profile.rows.forEach(r=>{
+  const mid=(r.low+r.high)/2;if(mid<lo||mid>hi||!maxVol)return;
+  const yTop=Math.max(top,y(r.high)),yBottom=Math.min(top+ch,y(r.low)),height=Math.max(1,yBottom-yTop),totalWidth=barW*r.volume/maxVol;
+  const buyWidth=r.volume?totalWidth*r.buy_volume/r.volume:0,sellWidth=r.volume?totalWidth*r.sell_volume/r.volume:0,unknownWidth=Math.max(0,totalWidth-buyWidth-sellWidth);
+  ctx.fillStyle='rgba(53,201,154,.82)';ctx.fillRect(barX,yTop,buyWidth,height);
+  ctx.fillStyle='rgba(240,120,131,.82)';ctx.fillRect(barX+buyWidth,yTop,sellWidth,height);
+  ctx.fillStyle='rgba(131,147,168,.82)';ctx.fillRect(barX+buyWidth+sellWidth,yTop,unknownWidth,height);
+ });
+ const levels=[['POC',profile.poc,'#e7b86d'],['VAH',profile.vah,'#7daeff'],['VAL',profile.val,'#7daeff']];
+ levels.forEach(([label,price,color])=>{if(!Number.isFinite(price)||price<lo||price>hi)return;const yy=y(price);ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.setLineDash([5,3]);ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(left+cw+right-5,yy);ctx.stroke();ctx.setLineDash([]);ctx.font='bold 9px system-ui';ctx.fillText(label,barX,Math.max(top+9,Math.min(top+ch-3,yy-3)));ctx.restore()});
+}
 const structure=a?.structures?.[tf];
 const events=(structure?.events||[]).filter(e=>['BOS','CHOCH'].includes(String(e.kind||'').toUpperCase()));
 const candleTime=b=>{const v=b.timestamp??b.time??b.open_time;const n=typeof v==='number'?(v<1e12?v*1000:v):Date.parse(v);return Number.isFinite(n)?n:null};

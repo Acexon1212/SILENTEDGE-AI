@@ -44,11 +44,14 @@ def _financial_metrics(trades, initial_equity: float) -> dict:
     }
 
 
-def _cscv_pbo_summary(variants, *, suffix: str = "") -> dict:
+def _cscv_pbo_summary(variants, *, breakeven_variants=()) -> dict:
     """Apply CSCV to aligned per-fold returns for every tested policy variant."""
     returns_by_strategy = {}
     expected_windows = None
-    for item in variants:
+    for item, suffix in (
+        [(item, "") for item in variants]
+        + [(item, "_breakeven_after_1r") for item in breakeven_variants]
+    ):
         folds = item.report.folds
         windows = tuple((fold.testing_start, fold.testing_end) for fold in folds)
         if expected_windows is None:
@@ -506,8 +509,8 @@ def main() -> None:
             },
             "variants": directional_variants + breakeven_variants,
             "cscv_pbo": _cscv_pbo_summary(
-                directional_report.variants + breakeven_report.variants,
-                suffix="_breakeven_after_1r",
+                directional_report.variants,
+                breakeven_variants=breakeven_report.variants,
             ),
         })
 

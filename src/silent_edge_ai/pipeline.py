@@ -290,22 +290,21 @@ def _trend_pullback_setup_vote(
     trigger_max_age_bars: int = 3,
     touch_atr_tolerance: float = 0.25,
     retest_atr_tolerance: float = 0.15,
+    require_retest: bool = False,
 ) -> tuple[int | None, str]:
-    """Require a trend pullback, fresh 5m structure break, then a level retest.
+    """Require a 15m trend pullback followed by a fresh 5m structure break.
 
-    4H/1H EMA trend and 4H swing structure define directional context. A recent
-    15m candle must retrace to EMA20 and close back on the trend side of EMA20
-    and EMA50. The 5m chart must then close beyond a confirmed local swing and
-    retest that broken level within a few bars. The latest retest candle must
-    reclaim the level in the trend direction. This avoids treating an old BOS
-    as a fresh entry and avoids entering directly after an extended break.
+    When require_retest is false, the BOS/CHoCH must occur on the latest closed
+    5m candle; the backtest enters on the next candle. When true, the existing
+    retest-and-reclaim confirmation is used as a research control. The 4H/1H
+    bias and 15m EMA20/EMA50 pullback rules are unchanged in both modes.
     """
     if context_direction not in (-1, 1):
         return None, "WAIT: higher-timeframe EMA trend and 4H swing structure are not aligned"
     if len(setup_candles) < max(ema_slow_period, atr_period) + 2:
         return None, "WAIT: insufficient 15m history for trend pullback"
     if len(confirmation_candles) < 3 or confirmation_atr is None or confirmation_atr <= 0:
-        return None, "WAIT: insufficient 5m history or ATR for retest confirmation"
+        return None, "WAIT: insufficient 5m history or ATR for entry confirmation"
 
     closes = [row.close for row in setup_candles]
     highs = [row.high for row in setup_candles]
@@ -354,12 +353,24 @@ def _trend_pullback_setup_vote(
         if event.kind in {"BOS", "CHOCH"}
         and event.direction == expected_direction
         and event.time >= pullback_closed_at
-        and 1 <= latest_index - event.candle_index <= trigger_max_age_bars
+        and (
+            1 <= latest_index - event.candle_index <= trigger_max_age_bars
+            if require_retest
+            else latest_index == event.candle_index
+        )
     ]
     if not triggers:
-        return None, "WAIT: no fresh 5m BOS/CHoCH after the 15m pullback"
+        reason = (
+            "WAIT: no fresh 5m BOS/CHoCH after the 15m pullback"
+            if require_retest
+            else "WAIT: no 5m BOS/CHoCH on the latest closed candle after the 15m pullback"
+        )
+        return None, reason
 
     trigger = max(triggers, key=lambda event: event.candle_index)
+    if not require_retest:
+        return context_direction, "TREND_PULLBACK_BREAK_CONFIRMED"
+
     latest = confirmation_candles[-1]
     intervening = confirmation_candles[trigger.candle_index + 1:-1]
     if context_direction == 1:
@@ -585,14 +596,18 @@ def analyze_market(
     atr_value = five_minute.atr
     structure_stop = _structural_stop(structure_5m, structure_vote, entry)
     proposed_stop_price = None
-    if setup_sequence_status == "TREND_PULLBACK_RETEST_CONFIRMED" and atr_value is not None:
-        # Anchor risk to the actual 5m retest candle, not an unrelated older
-        # pivot. A small ATR buffer avoids placing the stop exactly on its wick.
-        retest_candle = candles_by_timeframe["5m"][-1]
+    if setup_sequence_status in {
+        "TREND_PULLBACK_RETEST_CONFIRMED",
+        "TREND_PULLBACK_BREAK_CONFIRMED",
+    } and atr_value is not None:
+        # Anchor risk to the latest closed 5m confirmation candle: the retest
+        # candle in retest mode, or the BOS/CHoCH candle in breakout mode.
+        # The ATR buffer avoids placing the stop exactly on its wick.
+        confirmation_candle = candles_by_timeframe["5m"][-1]
         buffer = atr_value * 0.10
         proposed_stop_price = (
-            retest_candle.low - buffer
-            if structure_vote == 1 else retest_candle.high + buffer
+            confirmation_candle.low - buffer
+            if structure_vote == 1 else confirmation_candle.high + buffer
         )
         structure_stop = proposed_stop_price
 
@@ -605,7 +620,10 @@ def analyze_market(
         structure_stop=structure_stop,
         config=signal_config,
     )
-    if setup_sequence_status != "TREND_PULLBACK_RETEST_CONFIRMED":
+    if setup_sequence_status not in {
+        "TREND_PULLBACK_RETEST_CONFIRMED",
+        "TREND_PULLBACK_BREAK_CONFIRMED",
+    }:
         signal = replace(
             signal,
             action=SignalAction.WAIT,
@@ -690,7 +708,10 @@ def rescore_market_analysis(
         structure_stop=structure_stop,
         config=signal_config,
     )
-    if analysis.setup_sequence_status != "TREND_PULLBACK_RETEST_CONFIRMED":
+    if analysis.setup_sequence_status not in {
+        "TREND_PULLBACK_RETEST_CONFIRMED",
+        "TREND_PULLBACK_BREAK_CONFIRMED",
+    }:
         signal = replace(
             signal,
             action=SignalAction.WAIT,

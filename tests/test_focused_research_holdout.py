@@ -48,4 +48,4 @@ def test_focused_research_excludes_final_holdout_and_embargo_from_every_timefram
     assert reservation["embargo_start_utc"] == "2026-01-02T00:00:00+00:00"
     assert reservation["holdout_start_utc"] == "2026-01-03T00:00:00+00:00"
     assert reservation["holdout_end_utc"] == "2026-01-05T00:00:00+00:00"
-    assert reservation["status"] == "RESERVED_UNTOUCHED_NOT_EVALUATED"
+    assert reservation["status"] == "QUARANTINED_PREVIOUSLY_EXPOSED_NOT_USED_IN_THIS_RUN"

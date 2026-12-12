@@ -89,7 +89,7 @@ def test_trend_pullback_requires_structure_break_then_retest_before_entry():
     )
 
     assert vote == 1
-    assert status == "TREND_PULLBACK_CONFIRMED"
+    assert status == "TREND_PULLBACK_RETEST_CONFIRMED"
 
 
 def test_trend_pullback_rejects_a_stale_5m_structure_trigger():
@@ -152,7 +152,7 @@ def test_trend_pullback_accepts_a_bearish_retest_after_the_15m_pullback():
     )
 
     assert vote == -1
-    assert status == "TREND_PULLBACK_CONFIRMED"
+    assert status == "TREND_PULLBACK_RETEST_CONFIRMED"
 
 
 def test_trend_pullback_waits_without_a_structure_break():

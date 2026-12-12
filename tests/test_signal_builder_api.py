@@ -74,4 +74,4 @@ def test_signal_builder_request_rejects_unsupported_symbol_and_bad_config():
         state, {"symbol": "BTC/USD", "config": {"rules": []}}
     )
     assert status == 400
-    assert "at least one rule" in result["error"]
+    assert "non-empty tuple of rules" in result["error"]

@@ -259,38 +259,38 @@ def main() -> None:
                         and row["starting_balance_usd"] == balance
                         and row["cost_scenario"] == cost_name
                     ]
-                trades = sum(row["executed_trades"] for row in rows)
-                wins = sum(row["wins"] for row in rows)
-                losses = sum(row["losses"] for row in rows)
-                gross_profit = sum(row["gross_profit_usd"] for row in rows)
-                gross_loss = sum(row["gross_loss_usd"] for row in rows)
+                    trades = sum(row["executed_trades"] for row in rows)
+                    wins = sum(row["wins"] for row in rows)
+                    losses = sum(row["losses"] for row in rows)
+                    gross_profit = sum(row["gross_profit_usd"] for row in rows)
+                    gross_loss = sum(row["gross_loss_usd"] for row in rows)
                     summary[f"{candidate}|{execution_mode}|{balance:g}|{cost_name}"] = {
-                    "folds": len(rows),
-                    "setups": sum(row["setups"] for row in rows),
-                    "buy_setups": sum(row["buy_setups"] for row in rows),
-                    "sell_setups": sum(row["sell_setups"] for row in rows),
-                    "executed_trades": trades,
-                    "wins": wins,
-                    "losses": losses,
-                    "win_rate_percent": 100 * wins / trades if trades else None,
-                    "profit_factor": gross_profit / gross_loss if gross_loss else None,
-                    "gross_profit_usd": gross_profit,
-                    "gross_loss_usd": gross_loss,
-                    "execution_costs_usd": sum(row["execution_costs_usd"] for row in rows),
-                    "net_profit_loss_usd_sum_of_independent_folds": sum(
-                        row["net_profit_loss_usd"] for row in rows
-                    ),
-                    "positive_folds": sum(row["net_profit_loss_usd"] > 0 for row in rows),
-                    "worst_fold_drawdown_percent": max(
-                        (row["max_drawdown_percent"] for row in rows), default=0.0
-                    ),
-                    "expectancy_r_mean_of_folds": (
-                        sum(row["expectancy_r"] or 0.0 for row in rows) / len(rows)
-                        if rows else None
-                    ),
-                    "daily_drawdown_halts": sum(row["daily_drawdown_halts"] for row in rows),
-                    "warning": "Each daily fold resets capital; aggregate P&L is not a compounded live curve.",
-                }
+                        "folds": len(rows),
+                        "setups": sum(row["setups"] for row in rows),
+                        "buy_setups": sum(row["buy_setups"] for row in rows),
+                        "sell_setups": sum(row["sell_setups"] for row in rows),
+                        "executed_trades": trades,
+                        "wins": wins,
+                        "losses": losses,
+                        "win_rate_percent": 100 * wins / trades if trades else None,
+                        "profit_factor": gross_profit / gross_loss if gross_loss else None,
+                        "gross_profit_usd": gross_profit,
+                        "gross_loss_usd": gross_loss,
+                        "execution_costs_usd": sum(row["execution_costs_usd"] for row in rows),
+                        "net_profit_loss_usd_sum_of_independent_folds": sum(
+                            row["net_profit_loss_usd"] for row in rows
+                        ),
+                        "positive_folds": sum(row["net_profit_loss_usd"] > 0 for row in rows),
+                        "worst_fold_drawdown_percent": max(
+                            (row["max_drawdown_percent"] for row in rows), default=0.0
+                        ),
+                        "expectancy_r_mean_of_folds": (
+                            sum(row["expectancy_r"] or 0.0 for row in rows) / len(rows)
+                            if rows else None
+                        ),
+                        "daily_drawdown_halts": sum(row["daily_drawdown_halts"] for row in rows),
+                        "warning": "Each daily fold resets capital; aggregate P&L is not a compounded live curve.",
+                    }
 
     payload = {
         "status": "COMPLETED",

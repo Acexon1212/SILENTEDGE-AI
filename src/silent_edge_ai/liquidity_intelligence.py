@@ -172,10 +172,16 @@ def analyze_liquidity_intelligence(
             else -1 if latest.close < latest.open else None
         )
 
+    # Neutral (0) means the timeframe was analysed but is directionless;
+    # only None means its context is unavailable. Include neutral values in
+    # the denominator so a 3-of-4 directional alignment correctly equals 75%.
     directions = [value for value in timeframe_directions if value in (-1, 1)]
+    mtf_data_complete = bool(timeframe_directions) and all(
+        value in (-1, 0, 1) for value in timeframe_directions
+    )
     mtf = (
         round(100 * max(directions.count(1), directions.count(-1)) / len(timeframe_directions))
-        if len(directions) == len(timeframe_directions) and timeframe_directions
+        if mtf_data_complete and directions
         else None
     )
 

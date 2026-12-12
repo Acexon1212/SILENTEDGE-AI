@@ -61,7 +61,7 @@ The completed audit workflow is [run 48975850135](https://github.com/Acexon1212/
 | `TRADE_RECORDED` | 23 | Executed trades |
 | `SHORT_SKIPPED_SPOT_ONLY` | 11 | Short setups are intentionally not executed in the long-only spot simulator |
 | `POSITION_ALREADY_OPEN` | 1 | A prior position occupied the next entry candle |
-| `NO_ENTRY_CANDLE` | 1 | The setup was at the end of the available test data and had no next entry candle |
+| `NO_ENTRY_CANDLE` | 1 | The signal formed at the final candle close of its daily test fold; its next 5m entry candle lies outside that fold's execution slice |
 | **Total** | **36** | **36 audit rows; 23 executed + 13 skipped** |
 
 No setup rows are missing. In the high-cost stress case, one additional BUY setup was blocked by the existing daily drawdown guard; that is a different scenario, not part of the frictionless 13-skip breakdown.

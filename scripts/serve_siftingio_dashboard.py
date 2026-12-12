@@ -294,6 +294,10 @@ class DashboardState:
             message = self.status_message
             updated = self.updated_at
             provider_health = deepcopy(self.provider_health)
+        if okx_client is not None and hasattr(okx_client, "volume_profile_snapshot"):
+            for symbol in ("BTC/USDT", "ETH/USDT", "SOL/USDT"):
+                if symbol in analyses:
+                    analyses[symbol]["volume_profile"] = okx_client.volume_profile_snapshot(symbol)
         for symbol, tick in {**(okx_client.latest_ticks if okx_client else {}), **client.latest_ticks}.items():
             ticks[symbol] = {
                 "price": tick.price,

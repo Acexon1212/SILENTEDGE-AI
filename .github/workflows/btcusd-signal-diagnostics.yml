@@ -10,13 +10,24 @@ on:
         default: "48683336479"
         type: string
       test_days:
-        description: "Number of one-day out-of-sample folds (1-90)"
+        description: "Number of one-day development-only folds (1-90)"
         required: true
         default: 30
+        type: number
+      holdout_days:
+        description: "Final holdout days to reserve"
+        required: true
+        default: 30
+        type: number
+      embargo_days:
+        description: "Embargo days before final holdout"
+        required: true
+        default: 1
         type: number
   push:
     branches:
       - foundation
+      - holdout-protection-research
     paths:
       - ".github/workflows/btcusd-signal-diagnostics.yml"
       - "scripts/diagnose_btcusd_signal_gates.py"
@@ -30,10 +41,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Check out foundation
+      - name: Check out selected research branch
         uses: actions/checkout@v4
         with:
-          ref: foundation
+          ref: ${{ github.ref }}
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -52,11 +63,15 @@ jobs:
       - name: Diagnose causal evidence gates
         env:
           TEST_DAYS: ${{ inputs.test_days || 30 }}
+          HOLDOUT_DAYS: ${{ inputs.holdout_days || 30 }}
+          EMBARGO_DAYS: ${{ inputs.embargo_days || 1 }}
         run: |
           python scripts/diagnose_btcusd_signal_gates.py \
             --archive-dir data/archives/bitfinex \
             --output data/research/btcusd-signal-diagnostics/signal_gate_diagnostics.json \
-            --test-days "$TEST_DAYS"
+            --test-days "$TEST_DAYS" \
+            --holdout-days "$HOLDOUT_DAYS" \
+            --embargo-days "$EMBARGO_DAYS"
       - name: Upload diagnostic report
         uses: actions/upload-artifact@v4
         with:

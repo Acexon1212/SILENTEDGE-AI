@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -20,9 +21,11 @@ from silent_edge_ai.dashboard_html import export_experiment_dashboard
 from silent_edge_ai.experiment_registry import ExperimentRegistry
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.strategy_experiments import run_strategy_experiments
+from silent_edge_ai.validation import chronological_holdout_split
 
 TIMEFRAMES = ("5m", "15m", "1h", "4h")
 TEST_CANDLES = 288  # 288 observed 5m candles; gaps may extend elapsed time.
+DURATIONS = {"5m": timedelta(minutes=5), "15m": timedelta(minutes=15), "1h": timedelta(hours=1), "4h": timedelta(hours=4)}
 
 
 def _verify_4h_aggregation(hourly, four_hourly) -> int:
@@ -67,11 +70,15 @@ def main() -> None:
         "--test-days",
         type=int,
         default=1,
-        help="Number of consecutive one-day out-of-sample folds to evaluate (1-90).",
+        help="Number of consecutive one-day development-only folds to evaluate (1-90).",
     )
+    parser.add_argument("--holdout-days", type=int, default=30)
+    parser.add_argument("--embargo-days", type=int, default=1)
     args = parser.parse_args()
     if not 1 <= args.test_days <= 90:
         raise SystemExit("--test-days must be between 1 and 90")
+    if args.holdout_days < 1 or args.embargo_days < 0:
+        raise SystemExit("--holdout-days must be positive and --embargo-days non-negative")
 
     archive_dir = args.archive_dir
     output_dir = args.output_dir
@@ -104,6 +111,34 @@ def main() -> None:
         if declared != dataset.candle_count:
             raise ValueError(f"{timeframe} manifest count does not match imported CSV")
 
+    development_5m, embargo_5m, holdout_5m = chronological_holdout_split(
+        datasets["5m"].candles,
+        holdout_size=TEST_CANDLES * args.holdout_days,
+        embargo_size=TEST_CANDLES * args.embargo_days,
+    )
+    development_end = development_5m[-1].timestamp + DURATIONS["5m"]
+    datasets = {
+        timeframe: replace(
+            dataset,
+            candles=tuple(
+                candle for candle in dataset.candles
+                if candle.timestamp + DURATIONS[timeframe] <= development_end
+            ),
+        )
+        for timeframe, dataset in datasets.items()
+    }
+    reservation = {
+        "status": "RESERVED_UNTOUCHED_NOT_EVALUATED",
+        "holdout_days": args.holdout_days,
+        "holdout_candles": len(holdout_5m),
+        "holdout_start_utc": holdout_5m[0].timestamp.isoformat(),
+        "holdout_end_utc": (holdout_5m[-1].timestamp + DURATIONS["5m"]).isoformat(),
+        "embargo_days": args.embargo_days,
+        "embargo_candles": len(embargo_5m),
+        "embargo_start_utc": embargo_5m[0].timestamp.isoformat() if embargo_5m else None,
+        "embargo_end_utc": (embargo_5m[-1].timestamp + DURATIONS["5m"]).isoformat() if embargo_5m else None,
+        "development_end_utc": development_end.isoformat(),
+    }
     five_minute_count = datasets["5m"].candle_count
     total_test_candles = TEST_CANDLES * args.test_days
     if five_minute_count <= total_test_candles + 200:
@@ -181,6 +216,11 @@ def main() -> None:
             for timeframe, dataset in datasets.items()
         },
         "four_hour_bars_verified_against_hourly": verified_4h_bars,
+        "development_window": {
+            "start_utc": datasets["5m"].first_timestamp.isoformat(),
+            "end_utc": (datasets["5m"].last_timestamp + DURATIONS["5m"]).isoformat(),
+        },
+        "reserved_final_holdout": reservation,
         "experiment": {
             "test_days_requested": args.test_days,
             "folds_requested": args.test_days,
@@ -208,6 +248,7 @@ def main() -> None:
             "Zero spread, slippage, and commission are not realistic execution assumptions.",
             "The sample-status label is insufficient until the configured trade and fold thresholds are met.",
             "This analysis does not place orders and is not a live trading system.",
+            "The final holdout and preceding embargo are excluded before model analysis and remain unevaluated.",
             "Historical results do not predict future performance.",
         ],
         "experiment_id": stored.experiment_id,

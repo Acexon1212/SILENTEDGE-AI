@@ -180,16 +180,76 @@ def run_backtest(
         breakeven_armed = False
         for index in range(entry_index, len(candles)):
             candle = candles[index]
+            candle_day = candle.timestamp.astimezone(UTC).date()
+            if candle_day not in daily_start_equity:
+                if index == entry_index:
+                    # The day's risk budget starts from account equity before
+                    # this position is opened.
+                    daily_start_equity[candle_day] = equity
+                else:
+                    # For a position carried into a new UTC day, reset the
+                    # baseline to its mark-to-market value at this candle open.
+                    open_mark = (
+                        (candle.open - entry) * quantity * setup.direction
+                    )
+                    open_exit_cost = (
+                        config.spread_price * quantity
+                        + candle.open * quantity * config.slippage_fraction
+                        + (entry + candle.open) * quantity
+                        * config.commission_fraction_per_side
+                    )
+                    daily_start_equity[candle_day] = max(
+                        equity + open_mark - open_exit_cost, 0.0
+                    )
+
             if setup.direction == 1:
                 stop_hit = candle.low <= active_stop
                 target_hit = candle.high >= setup.target_price
                 stop_reference = min(candle.open, active_stop)
                 stop_gap = candle.open < active_stop
+                adverse_reference = min(candle.open, candle.low)
             else:
                 stop_hit = candle.high >= active_stop
                 target_hit = candle.low <= setup.target_price
                 stop_reference = max(candle.open, active_stop)
                 stop_gap = candle.open > active_stop
+                adverse_reference = max(candle.open, candle.high)
+
+            # Intraday account protection: mark the open position at the
+            # candle's adverse extreme, including estimated round-trip costs.
+            # If the daily limit is crossed before the normal stop, close at
+            # that conservative adverse price and block new entries for the
+            # breached UTC date. OHLC cannot reveal the exact intrabar path.
+            day_equity = daily_start_equity[candle_day]
+            adverse_slippage = adverse_reference * config.slippage_fraction
+            adverse_fill = (
+                adverse_reference - half_spread - adverse_slippage
+                if setup.direction == 1
+                else adverse_reference + half_spread + adverse_slippage
+            )
+            adverse_gross = (
+                (adverse_fill - entry) * quantity * setup.direction
+            )
+            adverse_costs = (
+                entry * quantity * config.commission_fraction_per_side
+                + abs(adverse_fill) * quantity
+                * config.commission_fraction_per_side
+            )
+            adverse_equity = equity + adverse_gross - adverse_costs
+            daily_breach = (
+                day_equity > 0
+                and (day_equity - adverse_equity) / day_equity
+                >= config.daily_drawdown_limit
+            )
+            if daily_breach and not stop_hit:
+                exit_price = adverse_fill
+                exit_time = candle.timestamp
+                exit_index = index
+                exit_reason = "DAILY_DRAWDOWN_HALT"
+                blocked_dates.add(candle_day)
+                daily_halts += 1
+                break
+
             if stop_hit:
                 adverse = stop_reference * config.slippage_fraction
                 exit_price = (
@@ -270,8 +330,15 @@ def run_backtest(
         peak_equity = max(peak_equity, equity)
         if peak_equity > 0:
             max_drawdown = max(max_drawdown, (peak_equity - equity) / peak_equity)
-        if (day_start_equity - equity) / day_start_equity >= config.daily_drawdown_limit:
-            blocked_dates.add(day)
+        exit_day = exit_time.astimezone(UTC).date()
+        exit_day_start = daily_start_equity.get(exit_day, day_start_equity)
+        if (
+            exit_day not in blocked_dates
+            and exit_day_start > 0
+            and (exit_day_start - equity) / exit_day_start
+            >= config.daily_drawdown_limit
+        ):
+            blocked_dates.add(exit_day)
             daily_halts += 1
 
     wins = sum(trade.net_pnl > 0 for trade in trades)

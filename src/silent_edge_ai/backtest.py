@@ -58,6 +58,21 @@ class BacktestConfig:
 
 
 @dataclass(frozen=True)
+class BacktestSetupAudit:
+    """Research-only outcome record for one proposed setup."""
+
+    signal_time: datetime
+    direction: int
+    outcome: str
+    reason: str
+    entry_time: datetime | None = None
+    risk_budget_usd: float | None = None
+    modeled_stop_risk_usd: float | None = None
+    cash_capped: bool = False
+    trade_index: int | None = None
+
+
+@dataclass(frozen=True)
 class BacktestTrade:
     direction: int
     signal_time: datetime
@@ -73,6 +88,10 @@ class BacktestTrade:
     net_pnl: float
     r_multiple: float
     exit_reason: str
+    risk_budget_usd: float = 0.0
+    modeled_stop_risk_usd: float = 0.0
+    cash_capped: bool = False
+    effective_r_multiple: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -85,6 +104,7 @@ class BacktestResult:
     profit_factor: float | None
     max_drawdown: float
     daily_drawdown_halts: int
+    setup_audit: tuple[BacktestSetupAudit, ...] = ()
 
 
 def run_backtest(
@@ -116,6 +136,7 @@ def run_backtest(
     peak_equity = equity
     max_drawdown = 0.0
     trades: list[BacktestTrade] = []
+    setup_audit: list[BacktestSetupAudit] = []
     daily_halts = 0
     blocked_dates: set[date] = set()
     daily_start_equity: dict[date, float] = {}
@@ -126,13 +147,30 @@ def run_backtest(
             (i for i, candle in enumerate(candles) if candle.timestamp >= setup.signal_time),
             None,
         )
-        if entry_index is None or entry_index <= last_exit_index:
+        if entry_index is None:
+            setup_audit.append(BacktestSetupAudit(
+                setup.signal_time, setup.direction, "SKIPPED", "NO_ENTRY_CANDLE",
+            ))
+            continue
+        if entry_index <= last_exit_index:
+            setup_audit.append(BacktestSetupAudit(
+                setup.signal_time, setup.direction, "SKIPPED", "POSITION_ALREADY_OPEN",
+                entry_time=candles[entry_index].timestamp,
+            ))
             continue
         entry_candle = candles[entry_index]
         if config.spot_only_cash and setup.direction != 1:
+            setup_audit.append(BacktestSetupAudit(
+                setup.signal_time, setup.direction, "SKIPPED", "SHORT_SKIPPED_SPOT_ONLY",
+                entry_time=entry_candle.timestamp,
+            ))
             continue
         day = entry_candle.timestamp.astimezone(UTC).date()
         if day in blocked_dates:
+            setup_audit.append(BacktestSetupAudit(
+                setup.signal_time, setup.direction, "SKIPPED", "DAILY_DRAWDOWN_BLOCKED",
+                entry_time=entry_candle.timestamp,
+            ))
             continue
         day_start_equity = daily_start_equity.setdefault(day, equity)
         half_spread = config.spread_price / 2
@@ -143,10 +181,22 @@ def run_backtest(
             else entry_candle.open - half_spread - entry_slippage
         )
         if entry <= 0:
+            setup_audit.append(BacktestSetupAudit(
+                setup.signal_time, setup.direction, "SKIPPED", "NON_POSITIVE_ENTRY_PRICE",
+                entry_time=entry_candle.timestamp,
+            ))
             continue
         if setup.direction == 1 and not (setup.stop_price < entry < setup.target_price):
+            setup_audit.append(BacktestSetupAudit(
+                setup.signal_time, setup.direction, "SKIPPED", "ENTRY_OUTSIDE_STOP_TARGET",
+                entry_time=entry_candle.timestamp,
+            ))
             continue
         if setup.direction == -1 and not (setup.target_price < entry < setup.stop_price):
+            setup_audit.append(BacktestSetupAudit(
+                setup.signal_time, setup.direction, "SKIPPED", "ENTRY_OUTSIDE_STOP_TARGET",
+                entry_time=entry_candle.timestamp,
+            ))
             continue
 
         stop_slippage = setup.stop_price * config.slippage_fraction
@@ -161,15 +211,28 @@ def run_backtest(
         ) * config.commission_fraction_per_side
         risk_per_unit = stop_cost_per_unit + estimated_commission_per_unit
         if risk_per_unit <= 0:
+            setup_audit.append(BacktestSetupAudit(
+                setup.signal_time, setup.direction, "SKIPPED", "NON_POSITIVE_STOP_RISK",
+                entry_time=entry_candle.timestamp,
+            ))
             continue
         risk_budget = equity * config.risk_fraction
         quantity = risk_budget / risk_per_unit
+        uncapped_quantity = quantity
         if config.spot_only_cash:
             # Spot-only simulation: never borrow cash or increase risk to meet
             # an exchange minimum. Cap quantity at the available cash balance.
             quantity = min(quantity, max(equity, 0.0) / entry)
+        cash_capped = quantity < uncapped_quantity
         if quantity <= 0 or not isfinite(quantity):
+            setup_audit.append(BacktestSetupAudit(
+                setup.signal_time, setup.direction, "SKIPPED", "INVALID_POSITION_SIZE",
+                entry_time=entry_candle.timestamp,
+                risk_budget_usd=risk_budget,
+                cash_capped=cash_capped,
+            ))
             continue
+        modeled_stop_risk_usd = risk_per_unit * quantity
 
         exit_price = None
         exit_time = None
@@ -326,6 +389,24 @@ def run_backtest(
             net_pnl=net_pnl,
             r_multiple=net_pnl / initial_risk,
             exit_reason=exit_reason,
+            risk_budget_usd=risk_budget,
+            modeled_stop_risk_usd=modeled_stop_risk_usd,
+            cash_capped=cash_capped,
+            effective_r_multiple=(
+                net_pnl / modeled_stop_risk_usd
+                if modeled_stop_risk_usd > 0 else 0.0
+            ),
+        ))
+        setup_audit.append(BacktestSetupAudit(
+            setup.signal_time,
+            setup.direction,
+            "EXECUTED",
+            "TRADE_RECORDED",
+            entry_time=entry_candle.timestamp,
+            risk_budget_usd=risk_budget,
+            modeled_stop_risk_usd=modeled_stop_risk_usd,
+            cash_capped=cash_capped,
+            trade_index=len(trades) - 1,
         ))
         last_exit_index = exit_index
         peak_equity = max(peak_equity, equity)
@@ -356,4 +437,5 @@ def run_backtest(
         profit_factor=profit_factor,
         max_drawdown=max_drawdown,
         daily_drawdown_halts=daily_halts,
+        setup_audit=tuple(setup_audit),
     )

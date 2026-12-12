@@ -6,27 +6,25 @@ SILENT EDGE AI is a multi-market research and paper-trading project. Its purpose
 
 ## Current status
 
-The repository contains an initial Python foundation:
-- validated OHLCV candle model and read-only Kraken public OHLC adapter
-- EMA, RSI, Bollinger Bands, MACD, Stochastic RSI, ROC, ATR, average range, relative volume, volume spikes, and explicit-session VWAP calculations
-- closed-candle market-structure research: confirmed swings, BOS/CHoCH, liquidity sweeps, FVGs, and ATR displacement
-- initial 4h/1h/15m/5m analysis pipeline that converts calculated indicators and structure events into weighted evidence votes
-- initial research instrument registry for crypto, forex, metals, and indices
-- separate indicator parameter profiles for each market category
-- weighted BUY/SELL/WAIT signal scoring with evidence coverage checks and proposed entry, stop-loss, TP1, and TP2 levels
-- conservative position-sizing helper, daily drawdown check, and paper-order validation
-- automated unit tests and GitHub Actions CI workflow (latest run must be checked before treating the current branch as verified)
+The repository currently contains:
+- A read-only live dashboard covering 11 connected instruments across crypto, forex and metals.
+- Provider-specific market-data adapters for Kraken, OKX and SiftingIO, with different quote/volume semantics documented.
+- A closed-candle 4h/1h/15m/5m analysis pipeline with EMA, RSI, Bollinger Bands, MACD, Stochastic RSI, ROC, ATR, relative volume and session VWAP.
+- Confirmed swing structure research: BOS/CHoCH, liquidity sweeps, fair-value gaps, displacement and support/resistance candidates.
+- Deterministic evidence scoring plus explicit timeframe-conflict and missing-evidence diagnostics.
+- A deterministic single-instrument backtester with explicit execution-cost assumptions, chronological walk-forward research and an append-only experiment registry.
+- A one-call offline research workflow that requires a final holdout cutoff and excludes the sealed holdout from development experiments.
+- Automated unit tests and GitHub Actions CI.
 
-This is a foundation, not a finished trading system. Evidence adapters are an initial research implementation and still require deeper validation, especially across different market categories and provider volume conventions. The project does not yet contain all-market data coverage, a complete backtester, AI decision agent, dashboard, or broker connection.
+This is a foundation, not a finished trading system. No strategy has been established as profitable. The dashboard is read-only; there is no broker account connection or order-execution capability. The backtester does not yet model concurrent multi-instrument portfolio exposure, and the dashboard still requires a verified persistent deployment for continuous operation.
 
-## Initial research instruments
+## Initial connected research instruments
 
-- Crypto: BTC/USD, ETH/USD, SOL/USD
+- Crypto: BTC/USD, ETH/USD, SOL/USD, BTC/USDT, ETH/USDT, SOL/USDT
 - Forex: EUR/USD, GBP/USD, USD/JPY
 - Metals: XAU/USD, XAG/USD
-- Indices: US100, US500, US30
 
-These are initial research targets. Provider availability and symbol naming must be verified before data is requested. Crypto, forex, metals, and indices use separate market configurations; a strategy is not automatically shared between categories.
+Indices such as US100, US500 and US30 are not currently registered or connected to a live data provider. They remain possible future coverage, not supported dashboard instruments.
 
 Spreads, contract sizes, leverage, commissions, slippage, swaps/funding, and exact trading hours are provider- or broker-specific. Those values are intentionally unset until verified. The project must not invent them.
 
@@ -36,7 +34,7 @@ Spreads, contract sizes, leverage, commissions, slippage, swaps/funding, and exa
 - Momentum: RSI 14; Stochastic RSI; Rate of Change
 - Volatility: Bollinger Bands (20, 2); ATR 14; average range
 - Volume/liquidity: VWAP; relative volume; volume spikes; liquidity sweeps
-- Structure: BOS; CHoCH; Fair Value Gaps; order blocks; displacement candles; support/resistance
+- Structure: confirmed swings; BOS; CHoCH; liquidity sweeps; Fair Value Gaps; displacement candles; confirmed-swing support/resistance. Order-block detection is not currently implemented.
 
 These are research features, not standalone trade instructions. Volume availability and meaning vary across markets and providers.
 

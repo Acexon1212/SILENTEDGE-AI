@@ -17,9 +17,12 @@ from silent_edge_ai.live_market import TradeTick
 class TradeVolumeProfile:
     """Bounded, thread-safe profile built only from observed trade ticks."""
 
-    def __init__(self, *, max_trades: int = 20_000, deduplication_limit: int = 40_000) -> None:
+    def __init__(self, *, source: str = "EXCHANGE_PUBLIC_TRADES", max_trades: int = 20_000, deduplication_limit: int = 40_000) -> None:
         if max_trades < 1 or deduplication_limit < max_trades:
             raise ValueError("deduplication_limit must be >= max_trades >= 1")
+        if not source or not source.strip():
+            raise ValueError("source must be a non-empty provider label")
+        self.source = source
         self.max_trades = max_trades
         self.deduplication_limit = deduplication_limit
         self._trades: dict[str, deque[TradeTick]] = {}
@@ -69,7 +72,7 @@ class TradeVolumeProfile:
             rows = [tick for tick in rows if tick.timestamp.astimezone(UTC).date() == session_date]
         if not rows:
             return {
-                "status": "COLLECTING", "source": "EXCHANGE_PUBLIC_TRADES",
+                "status": "COLLECTING", "source": self.source,
                 "symbol": symbol, "trade_count": 0, "volume_unit": "base_asset",
                 "rows": [], "poc": None, "vah": None, "val": None,
                 "buy_volume": 0.0, "sell_volume": 0.0, "unclassified_volume": 0.0,
@@ -111,7 +114,7 @@ class TradeVolumeProfile:
                 first -= 1
                 accumulated += profile[first]["volume"]
         return {
-            "status": "READY", "source": "OKX_PUBLIC_TRADES", "symbol": symbol,
+            "status": "READY", "source": self.source, "symbol": symbol,
             "trade_count": len(rows), "volume_unit": "base_asset", "total_volume": total,
             "buy_volume": sum(row["buy_volume"] for row in profile),
             "sell_volume": sum(row["sell_volume"] for row in profile),

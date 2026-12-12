@@ -45,6 +45,7 @@ def analyze_liquidity_intelligence(
     atr_value: float | None,
     rsi_value: float | None,
     timeframe_directions: Sequence[int | None],
+    confirmation_structure: StructureAnalysis | None = None,
     tolerance: float = 0.0015,
 ) -> LiquidityIntelligence:
     if not 0 < tolerance < 0.05:
@@ -59,12 +60,12 @@ def analyze_liquidity_intelligence(
     body = abs(latest.close - latest.open)
     upper_wick = latest.high - max(latest.open, latest.close)
     lower_wick = min(latest.open, latest.close) - latest.low
+    latest_close_time = latest.timestamp + timedelta(minutes=5)
     latest_sweep = next(
         (event for event in reversed(structure.events)
          if event.kind == "LIQUIDITY_SWEEP"
-         # StructureEvent.time is the 15m candle OPEN. Its sweep is not
-         # confirmed until that candle closes; require confirmation before
-         # the current 5m displacement candle begins.
+         # StructureEvent.time is the 15m candle OPEN. A sweep is known only
+         # after that candle closes and before the 5m confirmation sequence.
          and event.time + timedelta(minutes=15) <= latest.timestamp
          and latest.timestamp - (event.time + timedelta(minutes=15)) <= timedelta(minutes=60)),
         None,
@@ -134,9 +135,43 @@ def analyze_liquidity_intelligence(
         ):
             session_trap = 1
 
-    displacement = (
-        body / atr_value if atr_value is not None and atr_value > 0 else None
-    )
+    # Use the actual 5m displacement event from the sequential pipeline.
+    # The latest candle may instead be the later BOS/CHoCH confirmation; it
+    # must not be required to repeat the displacement body itself.
+    displacement_event = None
+    if latest_sweep is not None and confirmation_structure is not None:
+        sweep_confirmed_at = latest_sweep.time + timedelta(minutes=15)
+        displacement_event = next(
+            (event for event in reversed(confirmation_structure.events)
+             if event.kind == "DISPLACEMENT"
+             and event.time + timedelta(minutes=5) > sweep_confirmed_at
+             and event.time + timedelta(minutes=5) <= latest_close_time
+             and latest_close_time - (event.time + timedelta(minutes=5)) <= timedelta(minutes=15)),
+            None,
+        )
+        if displacement_event is not None:
+            displacement = (
+                displacement_event.price / atr_value
+                if atr_value is not None and atr_value > 0 else None
+            )
+            displacement_direction = (
+                1 if displacement_event.direction == "BULLISH"
+                else -1 if displacement_event.direction == "BEARISH" else None
+            )
+        else:
+            displacement = None
+            displacement_direction = None
+    else:
+        # Backwards-compatible fallback for direct callers without a separate
+        # confirmation structure. Production pipeline supplies that structure.
+        displacement = (
+            body / atr_value if atr_value is not None and atr_value > 0 else None
+        )
+        displacement_direction = (
+            1 if latest.close > latest.open
+            else -1 if latest.close < latest.open else None
+        )
+
     directions = [value for value in timeframe_directions if value in (-1, 1)]
     mtf = (
         round(100 * max(directions.count(1), directions.count(-1)) / len(timeframe_directions))
@@ -163,11 +198,8 @@ def analyze_liquidity_intelligence(
 
     sweep_direction = (
         1 if latest_sweep is not None and latest_sweep.direction == "BULLISH"
-        else -1 if latest_sweep is not None else None
-    )
-    displacement_direction = (
-        1 if latest.close > latest.open
-        else -1 if latest.close < latest.open else None
+        else -1 if latest_sweep is not None and latest_sweep.direction == "BEARISH"
+        else None
     )
     mtf_direction = (
         1 if directions.count(1) > directions.count(-1)
@@ -175,12 +207,11 @@ def analyze_liquidity_intelligence(
         else None
     ) if mtf is not None and mtf >= 75 else None
 
-    # Strict sequence: a recent sweep must precede the latest displacement,
-    # and both must agree with >=75% multi-timeframe context. A session trap
-    # can veto a conflict but cannot replace the required sweep.
+    # A recent sweep, a later confirmed 5m displacement, and aligned MTF
+    # context are required. A later BOS/CHoCH candle need not itself be a
+    # second displacement candle. The 4R liquidity-target filter is unchanged.
     sequence_valid = (
         latest_sweep is not None
-        and latest_sweep.time + timedelta(minutes=15) <= latest.timestamp
         and displacement is not None
         and displacement >= 1.5
         and sweep_direction is not None
@@ -189,16 +220,13 @@ def analyze_liquidity_intelligence(
     raw_vote = sweep_direction if sequence_valid else None
     if sequence_valid and session_trap is not None and session_trap != raw_vote:
         raw_vote = 0
-    # The asymmetric setup filter requires at least 4R to a directional
-    # liquidity target; unavailable targets remain unavailable, not a pass.
     vote = raw_vote if rr_qualified is True else None
+
     diagnostics: list[str] = []
     if latest_sweep is None:
         diagnostics.append("NO_RECENT_LIQUIDITY_SWEEP")
-    elif latest_sweep.time + timedelta(minutes=15) > latest.timestamp:
-        diagnostics.append("SWEEP_MUST_PRECEDE_DISPLACEMENT")
     if displacement is None or displacement < 1.5:
-        diagnostics.append("DISPLACEMENT_NOT_CONFIRMED")
+        diagnostics.append("DISPLACEMENT_NOT_CONFIRMED_AFTER_SWEEP")
     if displacement_direction is None or (
         sweep_direction is not None and displacement_direction != sweep_direction
     ):

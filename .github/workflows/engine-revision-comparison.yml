@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: engine-revision-comparison
+  group: engine-revision-comparison-sequential-v2
   cancel-in-progress: true
 
 jobs:

@@ -89,6 +89,60 @@ def summarize_variant(result, initial_equity: float) -> dict:
     }
 
 
+def summarize_directional_variant(result) -> dict:
+    """Summarize both price directions in R units, not account dollars."""
+    folds = []
+    trades = []
+    for fold in result.report.folds:
+        fold_trades = fold.result.trades
+        trades.extend(fold_trades)
+        folds.append({
+            "fold": fold.fold_number,
+            "test_start_utc": fold.testing_start.isoformat(),
+            "test_end_utc": fold.testing_end.isoformat(),
+            "setups": fold.setups_count,
+            "buy_setups": fold.buy_setups_count,
+            "sell_setups": fold.sell_setups_count,
+            "trades": len(fold_trades),
+            "buy_trades": sum(trade.direction == 1 for trade in fold_trades),
+            "sell_trades": sum(trade.direction == -1 for trade in fold_trades),
+            "win_rate": fold.result.win_rate,
+            "expectancy_r": fold.result.expectancy,
+            "profit_factor_r": fold.result.profit_factor,
+            "daily_drawdown_halts": fold.result.daily_drawdown_halts,
+        })
+
+    ordered = sorted(trades, key=lambda trade: trade.exit_time)
+    winners_r = sum(trade.r_multiple for trade in ordered if trade.r_multiple > 0)
+    losers_r = -sum(trade.r_multiple for trade in ordered if trade.r_multiple < 0)
+    cumulative_r = 0.0
+    peak_r = 0.0
+    max_drawdown_r = 0.0
+    for trade in ordered:
+        cumulative_r += trade.r_multiple
+        peak_r = max(peak_r, cumulative_r)
+        max_drawdown_r = max(max_drawdown_r, peak_r - cumulative_r)
+
+    return {
+        "name": result.name,
+        "sample_status": result.sample_status,
+        "fold_count": result.fold_count,
+        "positive_folds": result.positive_folds,
+        "total_setups": sum(fold["setups"] for fold in folds),
+        "buy_setups": sum(fold["buy_setups"] for fold in folds),
+        "sell_setups": sum(fold["sell_setups"] for fold in folds),
+        "total_trades": len(ordered),
+        "buy_trades": sum(trade.direction == 1 for trade in ordered),
+        "sell_trades": sum(trade.direction == -1 for trade in ordered),
+        "win_rate": sum(trade.r_multiple > 0 for trade in ordered) / len(ordered) if ordered else 0.0,
+        "profit_factor_r": winners_r / losers_r if losers_r > 0 else None,
+        "expectancy_r": sum(trade.r_multiple for trade in ordered) / len(ordered) if ordered else 0.0,
+        "net_r": sum(trade.r_multiple for trade in ordered),
+        "max_drawdown_r": max_drawdown_r,
+        "folds": folds,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--archive-dir", type=Path, required=True)
@@ -182,6 +236,43 @@ def main() -> None:
                 },
                 "variants": [summarize_variant(item, initial_equity) for item in report.variants],
             })
+    # A second pass scores BUY and SELL price paths symmetrically. It reports
+    # only R-multiples: it is not a broker short-sale, leverage, or margin model.
+    directional_scenario_results = []
+    directional_reference_equity = 10_000.0
+    for scenario_name, (spread, slippage, commission) in cost_scenarios.items():
+        directional_config = BacktestConfig(
+            initial_equity=directional_reference_equity,
+            risk_fraction=0.01,
+            spread_price=spread,
+            slippage_fraction=slippage,
+            commission_fraction_per_side=commission,
+            daily_drawdown_limit=0.02,
+            spot_only_cash=False,
+        )
+        directional_report = run_strategy_experiments(
+            datasets,
+            category=MarketCategory.CRYPTO,
+            backtest_config=directional_config,
+            variants=variants,
+            initial_train_size=count - test_candles,
+            test_size=CANDLES_PER_DAY,
+            minimum_trades_for_sample_review=30,
+            minimum_folds_for_sample_review=3,
+            max_history_candles=args.history_candles,
+            analysis_cache=shared_analysis_cache,
+        )
+        directional_scenario_results.append({
+            "scenario": scenario_name,
+            "assumptions": {
+                "quoted_spread_usd": spread,
+                "slippage_fraction": slippage,
+                "commission_fraction_per_side": commission,
+                "assumption_note": "Illustrative cost stress, not a verified Bitfinex quote.",
+            },
+            "variants": [summarize_directional_variant(item) for item in directional_report.variants],
+        })
+
     analyses = tuple(shared_analysis_cache.values())
     sequence_diagnostics = Counter(
         analysis.setup_sequence_status for analysis in analyses
@@ -201,6 +292,14 @@ def main() -> None:
         for reason in analysis.signal.reasons
         if reason.startswith("WAIT:")
     )
+    structure_event_diagnostics = {}
+    for timeframe in TIMEFRAMES:
+        event_counts = Counter(
+            f"{event.kind}:{event.direction}"
+            for analysis in analyses
+            for event in getattr(analysis, f"structure_{timeframe}").events
+        )
+        structure_event_diagnostics[timeframe] = dict(sorted(event_counts.items()))
     evidence_vote_diagnostics = {
         group.value: dict(sorted(Counter(
             "UNAVAILABLE" if analysis.votes.get(group) is None
@@ -217,6 +316,27 @@ def main() -> None:
         "smart_money_reason_diagnostics": dict(sorted(smart_money_reason_diagnostics.items())),
         "signal_wait_reason_diagnostics": dict(sorted(signal_wait_reason_diagnostics.items())),
         "evidence_vote_diagnostics": evidence_vote_diagnostics,
+        "market_structure_vote_semantics": (
+            "The market_structure vote is the complete Trend Pullback Continuation trigger state, "
+            "not a raw BOS/CHoCH detector status. UNAVAILABLE means the full 4H/1H bias + "
+            "15M pullback + later same-direction 5M BOS/CHoCH playbook was not confirmed. "
+            "See structure_event_diagnostics for separately counted structure events."
+        ),
+        "structure_event_diagnostics": {
+            "count_semantics": "Event appearances across rolling analysis snapshots; repeated appearances are not deduplicated unique historical events.",
+            "by_timeframe": structure_event_diagnostics,
+        },
+        "directional_r_method": {
+            "label": "SYNTHETIC_BIDIRECTIONAL_PRICE_PATH_R_RESEARCH",
+            "outputs": "R multiples, win rate, R profit factor, and R drawdown only; no account-dollar performance claim.",
+            "entry": "Next 5m candle open after the signal close.",
+            "same_candle_stop_target": "STOP_FIRST",
+            "position_concurrency": "One position at a time.",
+            "margin_or_borrowing": "NOT_MODELED",
+            "liquidation_or_short_availability": "NOT_MODELED",
+            "execution": "No orders or broker connections; directional outcome research only.",
+            "scenarios": directional_scenario_results,
+        },
         "market": "BTC/USD spot (tBTCUSD)",
         "provider": "Bitfinex public REST API",
         "test_days": args.test_days,
@@ -234,9 +354,9 @@ def main() -> None:
             "daily_drawdown_limit": 0.02,
             "single_position_backtest": True,
             "execution_mode": "LONG_ONLY_CASH_CAPPED_SPOT",
-            "short_setups": "SKIPPED",
+            "short_setups": "SKIPPED_IN_SPOT_RESULTS; SCORED_SEPARATELY_IN_DIRECTIONAL_R_RESEARCH",
         },
-        "method": "Same causal closed-candle pipeline and identical chronological OOS folds. Long-only spot mode skips SELL setups and caps each BUY quantity at available cash; it never borrows or rounds up to venue minimums. Next-candle entries and conservative stop-first same-candle handling are held constant. Rolling history is bounded to the configured candle count per timeframe. No production rules changed and no orders submitted.",
+        "method": "Same causal closed-candle pipeline and identical chronological OOS folds. The existing spot study remains long-only and cash-capped. A separate symmetric directional R study scores BUY and SELL price paths without reporting account-dollar returns and without claiming broker short executability. Both use next-candle entries and conservative stop-first same-candle handling. Rolling history is bounded to the configured candle count per timeframe. No production rules changed and no orders submitted.",
         "cost_scenarios": scenario_results,
         "limitations": [
             "All cost scenarios are illustrative; none is a verified venue execution-cost schedule.",
@@ -247,6 +367,7 @@ def main() -> None:
             "Minimum order size, minimum notional, venue-specific quantity steps, and account-level fee tiers are not modeled because verified Bitfinex execution constraints have not been supplied.",
             "The $10 and $50 tests use 1% maximum fractional risk ($0.10 and $0.50 respectively); cash caps may reduce actual risk. Venue minimum order sizes and quantity increments remain unmodeled, so executable order status is not established.",
             "Entry timing is held at the existing next-candle rule in this experiment; this run isolates evidence thresholds, structure requirement, and TP2 reward-to-risk. Entry timing requires a separate causal retest-entry experiment.",
+            "The separate directional R study does not model borrowing, margin requirements, short availability, or liquidation; it is not evidence that a SELL setup is executable at a broker.",
             "Historical results do not predict future performance.",
         ],
     }

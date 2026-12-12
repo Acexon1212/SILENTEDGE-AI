@@ -51,7 +51,7 @@ The primary playbook is Trend Pullback Continuation v1. The 4h and 1h EMA20/50/2
 
 `silent_edge_ai.backtest` provides a deterministic single-instrument simulator. It accepts timestamped strategy setups (direction, stop, target) and historical candles. A setup can only enter at the next available candle open after its signal timestamp; it cannot fill on the candle that generated the signal. The engine applies caller-supplied full spread in price units, slippage fraction, and per-side commission fraction. These inputs must be explicitly supplied from verified venue data or clearly labeled research assumptions; the engine does not supply defaults for unknown costs.
 
-The initial simulator supports one open position at a time for one instrument, uses a maximum 1% equity risk budget per trade, halts new entries for the UTC date after the configured daily drawdown threshold (default 2%), and records net P&L, costs, R-multiple, win rate, expectancy, profit factor, and peak-to-trough drawdown. If stop and target are both touched in one candle, the stop is assumed first. Stop gaps are filled at the worse opening price. Positions still open at the end of the dataset are closed at the final close with adverse spread/slippage. This is a conservative research approximation, not a broker-grade fill simulator.
+The initial simulator supports one open position at a time for one instrument, uses a maximum 1% equity risk budget per trade, halts new entries for the UTC date after the configured daily drawdown threshold (default 2%), and records net P&L, costs, R-multiple, win rate, expectancy, profit factor, and peak-to-trough drawdown. A separate directional R-multiple comparison can score both BUY and SELL price paths, but it does not model broker borrowing, short availability, margin, or liquidation and must not be read as executable short-trading performance. If stop and target are both touched in one candle, the stop is assumed first. Stop gaps are filled at the worse opening price. Positions still open at the end of the dataset are closed at the final close with adverse spread/slippage. This is a conservative research approximation, not a broker-grade fill simulator.
 
 The engine does not yet perform multi-instrument portfolio concurrency, walk-forward splitting, or automatically generate setups from the full multi-timeframe pipeline. Strategy signals must be generated causally and passed in with their actual decision timestamps. A historical study is not evidence of profitability until it has enough trades, realistic instrument-specific execution assumptions, and untouched out-of-sample validation.
 
@@ -483,6 +483,9 @@ automatically refreshing dashboards remain out of scope.
 
 
 ## Read-only 11-market live dashboard
+
+The live dashboard derives support and resistance references from already-confirmed swing-low and swing-high pivots on each of the 4h, 1h, 15m and 5m charts. It displays the nearest confirmed pivots on the appropriate side of the latest close and draws them as chart levels. These are objective pivot-based reference levels, not guaranteed reaction zones. They are separate from the BOS/CHoCH playbook trigger: a missing full setup vote does not mean swing detection is unavailable.
+
 
 The first live terminal is available at `dashboard/live.html` and is served by
 `scripts/serve_siftingio_dashboard.py`. It uses the authenticated SiftingIO

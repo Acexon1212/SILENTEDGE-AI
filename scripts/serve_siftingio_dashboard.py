@@ -19,10 +19,10 @@ from pathlib import Path
 from typing import Any
 
 from silent_edge_ai.kraken_live_analysis import KrakenLiveAnalyzer
+from silent_edge_ai.market_intelligence import summarize_market_intelligence
 from silent_edge_ai.okx_live_analysis import OKXLiveAnalyzer
 from silent_edge_ai.siftingio_live_analysis import SiftingIOLiveAnalyzer
 from silent_edge_ai.siftingio_live_market_data import SiftingIOLiveClient
-from silent_edge_ai.market_intelligence import summarize_market_intelligence
 from silent_edge_ai.support_resistance import analyze_support_resistance
 
 ROOT = Path(__file__).resolve().parents[1]

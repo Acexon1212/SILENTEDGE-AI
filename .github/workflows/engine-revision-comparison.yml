@@ -1,4 +1,4 @@
-name: Sequential engine versus foundation walk-forward comparison
+name: Research audit versus foundation walk-forward comparison
 
 on:
   push:
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: engine-revision-comparison-sequential-v2
+  group: engine-revision-comparison-research-audit
   cancel-in-progress: true
 
 jobs:
@@ -109,7 +109,7 @@ jobs:
                   "cost_scenario": scenario,
                   "foundation": before,
                   "research_audit": after,
-                  "delta_sequential_minus_foundation": {
+                  "delta_research_audit_minus_foundation": {
                       metric: (
                           after[metric] - before[metric]
                           if isinstance(after[metric], (int, float))
@@ -179,7 +179,7 @@ jobs:
       - name: Upload reproducible engine comparison
         uses: actions/upload-artifact@v4
         with:
-          name: SILENT-EDGE-Foundation-vs-Sequential-Research
+          name: SILENT-EDGE-Foundation-vs-Research-Audit
           path: data/research/*comparison.json
           if-no-files-found: error
           retention-days: 30

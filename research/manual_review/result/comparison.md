@@ -34,3 +34,10 @@ Claude noted that the required review template was not included in the material 
 - No strategy definition, risk control, or execution behavior is changed.
 - No merge or deployment is authorized.
 - Next research priority: reconcile the trade ledger and event counts; verify fold/timestamp parity and causality; complete split 4H gate diagnostics; only then design a pre-registered, isolated follow-up experiment.
+
+
+## Post-review correction — historical holdout exposure
+
+A separate focused-strategy workflow (run `48896514480`) evaluated the 30 daily folds from **2026-11-11 through 2026-12-10**. Those dates exactly match the 30-day block later described in the sequential comparison as the reserved final holdout. Therefore, that block has already been exposed to strategy evaluation and **must not be treated as an untouched final validation set**. Its prior results are quarantined from further selection, and future final validation requires a new forward paper-only period or a separately verified historical block that has not been inspected.
+
+The research-only branch `holdout-protection-research` now excludes that exposed block and the preceding one-day embargo before focused-strategy, pilot, and signal-gate analysis. The branch does not change production strategy definitions, risk settings, deployment, or merge state.

@@ -86,6 +86,7 @@ def test_trend_pullback_requires_structure_break_then_retest_before_entry():
         confirmation=confirmation,
         confirmation_candles=confirmation_candles,
         confirmation_atr=1.0,
+        require_retest=True,
     )
 
     assert vote == 1
@@ -115,7 +116,28 @@ def test_trend_pullback_rejects_a_stale_5m_structure_trigger():
     )
 
     assert vote is None
-    assert status == "WAIT: no fresh 5m BOS/CHoCH after the 15m pullback"
+    assert status == "WAIT: no 5m BOS/CHoCH on the latest closed candle after the 15m pullback"
+
+
+def test_trend_pullback_enters_on_the_latest_closed_5m_break_candle():
+    setup = _with_ema20_pullback(_trend_candles(), bullish=True)
+    confirmation_candles, _ = _confirmation_after(setup[-1], "BULLISH")
+    last = confirmation_candles[-1]
+    event = StructureEvent(
+        "BOS", "BULLISH", 120.0, last.timestamp,
+        len(confirmation_candles) - 1, confirmation_candles[-2].timestamp,
+    )
+
+    vote, status = _trend_pullback_setup_vote(
+        context_direction=1,
+        setup_candles=setup,
+        confirmation=StructureAnalysis((), (event,), ()),
+        confirmation_candles=confirmation_candles,
+        confirmation_atr=1.0,
+    )
+
+    assert vote == 1
+    assert status == "TREND_PULLBACK_BREAK_CONFIRMED"
 
 
 def test_trend_pullback_does_not_chase_a_break_without_retest():
@@ -133,6 +155,7 @@ def test_trend_pullback_does_not_chase_a_break_without_retest():
         confirmation=confirmation,
         confirmation_candles=confirmation_candles,
         confirmation_atr=1.0,
+        require_retest=True,
     )
 
     assert vote is None
@@ -149,6 +172,7 @@ def test_trend_pullback_accepts_a_bearish_retest_after_the_15m_pullback():
         confirmation=confirmation,
         confirmation_candles=confirmation_candles,
         confirmation_atr=1.0,
+        require_retest=True,
     )
 
     assert vote == -1
@@ -168,7 +192,7 @@ def test_trend_pullback_waits_without_a_structure_break():
     )
 
     assert vote is None
-    assert status == "WAIT: no fresh 5m BOS/CHoCH after the 15m pullback"
+    assert status == "WAIT: no 5m BOS/CHoCH on the latest closed candle after the 15m pullback"
 
 
 def test_trend_pullback_rejects_misaligned_higher_timeframes():

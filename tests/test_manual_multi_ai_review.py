@@ -109,3 +109,17 @@ def test_review_rejects_duplicate_reviewers_and_unknown_strategies():
     invalid["strategy_notes"]["fourth_strategy"] = "not allowed"
     with pytest.raises(ValueError, match="Unknown strategy"):
         validate_review(invalid, value)
+
+def test_packet_integrity_rejects_modified_evidence_or_guardrails():
+    value = packet()
+    tampered = dict(value)
+    tampered["evidence"] = {"engine_read": {"signal": "BUY"}}
+    with pytest.raises(ValueError, match="integrity check"):
+        validate_review(review(value, "gpt"), tampered)
+
+    tampered = dict(value)
+    tampered["existing_risk_controls"] = dict(value["existing_risk_controls"])
+    tampered["existing_risk_controls"]["risk_per_trade_fraction"] = 0.02
+    with pytest.raises(ValueError, match="integrity check"):
+        validate_review(review(value, "gpt"), tampered)
+

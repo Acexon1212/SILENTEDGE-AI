@@ -107,8 +107,35 @@ def build_review_packet(
     return {**payload, "packet_id": packet_id}
 
 
+
+def _validate_packet(packet: Mapping[str, Any]) -> None:
+    """Verify packet integrity and fixed strategy/risk boundaries before use."""
+    if not isinstance(packet, Mapping):
+        raise ValueError("packet must be a JSON object")
+    _validate_packet(packet)
+    packet_id = packet["packet_id"]
+    payload = {key: value for key, value in packet.items() if key != "packet_id"}
+    expected = hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
+    if packet_id != expected:
+        raise ValueError("Frozen evidence packet integrity check failed")
+    expected_controls = {
+        "risk_per_trade_fraction": 0.01,
+        "daily_drawdown_limit_fraction": 0.02,
+        "research_only": True,
+        "reviewers_may_modify_controls": False,
+    }
+    if packet.get("strategy_scope") != list(STRATEGIES):
+        raise ValueError("Review packet strategy scope does not match the approved three strategies")
+    if packet.get("existing_risk_controls") != expected_controls:
+        raise ValueError("Review packet risk controls do not match the fixed research guardrails")
+    if packet.get("mode") != "MANUAL_RESEARCH_ONLY":
+        raise ValueError("Only MANUAL_RESEARCH_ONLY packets are accepted")
+    _reject_sensitive_keys(payload)
+
+
 def validate_review(review: Mapping[str, Any], packet: Mapping[str, Any]) -> dict[str, Any]:
     """Validate one reviewer response against a frozen packet."""
+    _validate_packet(packet)
     if not isinstance(review, Mapping):
         raise ValueError("review must be a JSON object")
     missing = REVIEW_FIELDS - set(review)

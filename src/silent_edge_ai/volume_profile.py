@@ -17,7 +17,7 @@ from silent_edge_ai.live_market import TradeTick
 class TradeVolumeProfile:
     """Bounded, thread-safe profile built only from observed trade ticks."""
 
-    def __init__(self, *, source: str = "EXCHANGE_PUBLIC_TRADES", max_trades: int = 20_000, deduplication_limit: int = 40_000) -> None:
+    def __init__(self, *, source: str = "OKX_PUBLIC_TRADES", max_trades: int = 20_000, deduplication_limit: int = 40_000) -> None:
         if max_trades < 1 or deduplication_limit < max_trades:
             raise ValueError("deduplication_limit must be >= max_trades >= 1")
         if not source or not source.strip():

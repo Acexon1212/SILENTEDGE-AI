@@ -9,15 +9,27 @@ on:
         default: "48683336479"
         type: string
       test_days:
-        description: "Number of one-day out-of-sample folds (1-90)"
+        description: "Number of one-day development-only folds (1-90)"
         required: true
         default: 14
+        type: number
+      holdout_days:
+        description: "Final holdout days to reserve"
+        required: true
+        default: 30
+        type: number
+      embargo_days:
+        description: "Embargo days before final holdout"
+        required: true
+        default: 1
         type: number
   push:
     branches:
       - foundation
+      - holdout-protection-research
     paths:
       - ".github/workflows/btcusd-walkforward.yml"
+      - "scripts/run_btcusd_pilot_research.py"
 
 permissions:
   actions: read
@@ -28,10 +40,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Check out foundation
+      - name: Check out selected research branch
         uses: actions/checkout@v4
         with:
-          ref: foundation
+          ref: ${{ github.ref }}
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -50,11 +62,15 @@ jobs:
       - name: Run multi-day out-of-sample walk-forward research
         env:
           TEST_DAYS: ${{ inputs.test_days || 14 }}
+          HOLDOUT_DAYS: ${{ inputs.holdout_days || 30 }}
+          EMBARGO_DAYS: ${{ inputs.embargo_days || 1 }}
         run: |
           python scripts/run_btcusd_pilot_research.py \
             --archive-dir data/archives/bitfinex \
             --output-dir data/research/btcusd-walkforward \
-            --test-days "$TEST_DAYS"
+            --test-days "$TEST_DAYS" \
+            --holdout-days "$HOLDOUT_DAYS" \
+            --embargo-days "$EMBARGO_DAYS"
       - name: Upload walk-forward research outputs
         uses: actions/upload-artifact@v4
         with:

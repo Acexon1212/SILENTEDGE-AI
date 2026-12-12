@@ -432,14 +432,18 @@ the archive importer, multi-file assembler, strategy comparison engine,
 SQLite registry and optional HTML dashboard export. Supply one or more local
 CSV paths for each of the four required timeframes (4H, 1H, 15M and 5M), a
 symbol and market category, explicitly configured backtest costs, named
-strategy variants, walk-forward training/test sizes, and an
-`ExperimentRegistry`.
+strategy variants, walk-forward training/test sizes, an
+`ExperimentRegistry`, and a timezone-aware `final_holdout_start`. The cutoff
+must be aligned to a UTC 4-hour boundary.
 
-The workflow validates and assembles each timeframe, runs all variants on
-the same causal walk-forward data, saves the report together with archive
-hashes and cost assumptions, and optionally exports the dashboard. It returns
-the assembled datasets, experiment report, verified stored-record object and
-dashboard path (when requested).
+The workflow validates and assembles each timeframe, partitions a final
+chronological holdout before running any variants, and passes only the
+development prefix into walk-forward research. It saves development-data
+provenance and a price-free holdout manifest (cutoff, per-timeframe counts,
+date ranges and SHA-256 hashes). The holdout remains
+`SEALED_NOT_EVALUATED`; this workflow does not reveal or evaluate its candles.
+It returns development-only datasets, the experiment report, verified
+stored-record object, holdout manifest and dashboard path (when requested).
 
 Example:
 

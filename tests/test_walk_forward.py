@@ -17,6 +17,7 @@ def make_dataset(timeframe, minutes, count=12, symbol="BTC/USD"):
         "1h": datetime(2025, 12, 31, 12, tzinfo=UTC),
         "15m": datetime(2025, 12, 31, 21, tzinfo=UTC),
         "5m": datetime(2026, 1, 1, tzinfo=UTC),
+        "1m": datetime(2026, 1, 1, tzinfo=UTC),
     }
     start = starts[timeframe]
     candles = tuple(
@@ -129,4 +130,41 @@ def test_rejects_mismatched_symbols_and_missing_timeframes():
             config=config(),
             initial_train_size=4,
             test_size=3,
+        )
+
+
+def test_optional_one_minute_execution_uses_only_fold_window():
+    data = datasets()
+    data["1m"] = make_dataset("1m", 1, count=60)
+    fake = BacktestResult(1000, 1000, (), 0, 0, None, 0, 0)
+
+    with (
+        patch("silent_edge_ai.walk_forward.build_pipeline_setups", return_value=()),
+        patch("silent_edge_ai.walk_forward.run_backtest", return_value=fake) as simulator,
+    ):
+        report = run_archive_walk_forward(
+            data,
+            category=MarketCategory.CRYPTO,
+            config=config(),
+            initial_train_size=4,
+            test_size=3,
+            execution_timeframe="1m",
+        )
+
+    assert len(report.folds) == 2
+    first_execution = simulator.call_args_list[0].kwargs["candles"]
+    assert first_execution[0].timestamp == datetime(2026, 1, 1, 0, 20, tzinfo=UTC)
+    assert first_execution[-1].timestamp == datetime(2026, 1, 1, 0, 34, tzinfo=UTC)
+    assert len(first_execution) == 15
+
+
+def test_one_minute_execution_requires_one_minute_archive():
+    with pytest.raises(ValueError, match="requires a 1m archive"):
+        run_archive_walk_forward(
+            datasets(),
+            category=MarketCategory.CRYPTO,
+            config=config(),
+            initial_train_size=4,
+            test_size=3,
+            execution_timeframe="1m",
         )

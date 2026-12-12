@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 REVIEWERS = ("gpt", "claude", "gemini")
 STRATEGIES = (
@@ -111,7 +112,7 @@ def build_review_packet(
 def _validate_packet(packet: Mapping[str, Any]) -> None:
     """Verify packet integrity and fixed strategy/risk boundaries before use."""
     if not isinstance(packet, Mapping):
-        raise ValueError("packet must be a JSON object")
+        raise TypeError("packet must be a JSON object")
     packet_id = packet.get("packet_id")
     if not isinstance(packet_id, str) or len(packet_id) != 64:
         raise ValueError("packet is missing a valid packet_id")
@@ -138,7 +139,7 @@ def validate_review(review: Mapping[str, Any], packet: Mapping[str, Any]) -> dic
     """Validate one reviewer response against a frozen packet."""
     _validate_packet(packet)
     if not isinstance(review, Mapping):
-        raise ValueError("review must be a JSON object")
+        raise TypeError("review must be a JSON object")
     missing = REVIEW_FIELDS - set(review)
     extra = set(review) - REVIEW_FIELDS
     if missing:
@@ -160,7 +161,7 @@ def validate_review(review: Mapping[str, Any], packet: Mapping[str, Any]) -> dic
             raise ValueError(f"{field} must be a list of strings")
     strategy_notes = review["strategy_notes"]
     if not isinstance(strategy_notes, Mapping):
-        raise ValueError("strategy_notes must be an object")
+        raise TypeError("strategy_notes must be an object")
     unknown_strategies = set(strategy_notes) - set(STRATEGIES)
     if unknown_strategies:
         raise ValueError(f"Unknown strategy names: {', '.join(sorted(unknown_strategies))}")

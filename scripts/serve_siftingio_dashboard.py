@@ -337,9 +337,30 @@ class DashboardState:
                     row["freshness"] = "STALE"
                     stale_timeframes.append(timeframe)
 
+            provider = (
+                "Kraken" if symbol in ("BTC/USD", "ETH/USD", "SOL/USD")
+                else "OKX" if symbol in ("BTC/USDT", "ETH/USDT", "SOL/USDT")
+                else "SiftingIO"
+            )
+            provider_status = provider_health.get(provider, {}).get("status", "UNKNOWN")
+            tick = ticks.get(symbol)
+            stale_quote = bool(tick and tick.get("freshness") == "STALE")
+
             if market_closed:
                 health_status = "MARKET_CLOSED"
                 health_reasons = ["Market calendar reports the market is closed."]
+            elif provider_status == "DEGRADED":
+                health_status = "PROVIDER_DEGRADED"
+                health_reasons = [
+                    f"{provider} provider is degraded: "
+                    + str(provider_health.get(provider, {}).get("last_error") or "feed error")
+                ]
+            elif stale_quote:
+                health_status = "STALE_QUOTE"
+                health_reasons = [
+                    f"Latest {provider} market quote/candle is stale "
+                    f"({tick['age_seconds']:.0f}s old)."
+                ]
             elif stale_timeframes:
                 health_status = "STALE"
                 health_reasons = [

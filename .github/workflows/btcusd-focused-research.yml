@@ -85,12 +85,14 @@ jobs:
           python scripts/run_focused_btcusd_research.py \
             --archive-dir data/archives/bitfinex \
             --output data/research/btcusd-focused/comparison.json \
-            --test-days "$TEST_DAYS" \\
+            --test-days "$TEST_DAYS" \
             --holdout-days "$HOLDOUT_DAYS" \\
             --embargo-days "$EMBARGO_DAYS"
       - name: Diagnose trend-continuation gates
         env:
           TEST_DAYS: ${{ inputs.test_days || 30 }}
+          HOLDOUT_DAYS: ${{ inputs.holdout_days || 30 }}
+          EMBARGO_DAYS: ${{ inputs.embargo_days || 1 }}
         run: python scripts/diagnose_btcusd_trend_gates.py --archive-dir data/archives/bitfinex --output data/research/btcusd-focused/trend-diagnostics.json --test-days "$TEST_DAYS" --holdout-days "$HOLDOUT_DAYS" --embargo-days "$EMBARGO_DAYS"
       - name: Upload focused research report
         uses: actions/upload-artifact@v4

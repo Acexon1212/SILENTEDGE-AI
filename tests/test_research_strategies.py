@@ -85,3 +85,60 @@ def test_multi_strategy_causal_builder_emits_candidates_in_one_pass():
     assert len(groups["trend_continuation"]) == 6
     assert groups["sweep_reversal"] == ()
     assert len(groups["range_rejection"]) == 6
+
+
+def test_sweep_reversal_uses_sweep_wick_and_consumes_sequence_once():
+    from types import SimpleNamespace
+
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    candles = tuple(
+        Candle(
+            start + timedelta(minutes=5 * index),
+            101.0, 101.5, 100.5, 101.0, 100.0,
+        )
+        for index in range(6)
+    )
+    sweep = SimpleNamespace(
+        kind="LIQUIDITY_SWEEP",
+        direction="BULLISH",
+        candle_index=1,
+        time=candles[1].timestamp,
+    )
+    choch = SimpleNamespace(
+        kind="CHOCH",
+        direction="BULLISH",
+        candle_index=3,
+        time=candles[3].timestamp,
+    )
+    gap = SimpleNamespace(
+        direction="BULLISH",
+        lower=100.5,
+        upper=101.5,
+        candle_index=4,
+    )
+    analysis = SimpleNamespace(
+        timeframes={"5m": SimpleNamespace(atr=1.0)},
+        structure_5m=SimpleNamespace(
+            events=(sweep, choch),
+            fair_value_gaps=(gap,),
+            swings=(),
+        ),
+    )
+    first_time = candles[-1].timestamp + timedelta(minutes=5)
+    second_time = first_time + timedelta(minutes=5)
+    analysis_cache = {first_time: analysis, second_time: analysis}
+    builder = build_focused_setup_builder(
+        "sweep_reversal",
+        symbol="BTC/USD",
+        category=MarketCategory.CRYPTO,
+        analysis_cache=analysis_cache,
+        setup_cache={},
+    )
+    visible = {"5m": candles}
+
+    setup = builder(first_time, visible)
+    assert setup is not None
+    assert setup.direction == 1
+    assert setup.stop_price == 100.4
+    assert setup.target_price == 102.2
+    assert builder(second_time, visible) is None

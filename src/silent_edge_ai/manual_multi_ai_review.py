@@ -227,6 +227,7 @@ def compare_reviews(
     packet: Mapping[str, Any], reviews: Sequence[Mapping[str, Any]]
 ) -> dict[str, Any]:
     """Compare independent assessments; deliberately does not calculate a winner."""
+    _validate_packet(packet)
     validated = [validate_review(review, packet) for review in reviews]
     reviewers = [review["reviewer"] for review in validated]
     if len(reviewers) != len(set(reviewers)):

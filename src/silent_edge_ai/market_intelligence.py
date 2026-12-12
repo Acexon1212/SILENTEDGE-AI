@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from silent_edge_ai.signals import EvidenceGroup, REQUIRED_GROUPS
+from silent_edge_ai.signals import REQUIRED_GROUPS, EvidenceGroup
 
 TIMEFRAMES = ("4h", "1h", "15m", "5m")
 VOTE_NAMES = {

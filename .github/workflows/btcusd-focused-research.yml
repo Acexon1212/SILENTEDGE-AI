@@ -86,7 +86,7 @@ jobs:
             --archive-dir data/archives/bitfinex \
             --output data/research/btcusd-focused/comparison.json \
             --test-days "$TEST_DAYS" \
-            --holdout-days "$HOLDOUT_DAYS" \\
+            --holdout-days "$HOLDOUT_DAYS" \
             --embargo-days "$EMBARGO_DAYS"
       - name: Diagnose trend-continuation gates
         env:

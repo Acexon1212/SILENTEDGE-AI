@@ -255,15 +255,17 @@ def _trend_pullback_setup_vote(
     ema_slow_period: int = 50,
     atr_period: int = 14,
     pullback_lookback_bars: int = 4,
-    trigger_max_age_bars: int = 3,
+    trigger_max_age_bars: int = 1,
     touch_atr_tolerance: float = 0.25,
 ) -> tuple[int | None, str]:
     """Apply the Trend Pullback Continuation playbook to closed candles.
 
     4H/1H define direction before this helper is called. A recent 15m candle
     must retrace to the EMA20 area and close back on the trend side of both
-    EMA20 and EMA50. A later 5m BOS/CHoCH in that same direction is the sole
-    entry trigger. Liquidity sweeps and displacement are context, not gates.
+    EMA20 and EMA50. A BOS/CHoCH on the latest closed 5m candle in that same
+    direction is the entry trigger. Older triggers are rejected to avoid
+    chasing a move confirmed several candles earlier. Liquidity sweeps and
+    displacement remain context, not mandatory gates.
     """
     if context_direction not in (-1, 1):
         return None, "WAIT: 4h and 1h trend are not aligned"

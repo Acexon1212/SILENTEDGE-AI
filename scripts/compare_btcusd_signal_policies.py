@@ -89,6 +89,26 @@ def summarize_variant(result, initial_equity: float) -> dict:
     }
 
 
+def _directional_side_metrics(trades) -> dict:
+    """Return independently grouped BUY/SELL outcome diagnostics."""
+    output = {}
+    for direction, label in ((1, "BUY"), (-1, "SELL")):
+        side_trades = [trade for trade in trades if trade.direction == direction]
+        winners_r = sum(trade.r_multiple for trade in side_trades if trade.r_multiple > 0)
+        losers_r = -sum(trade.r_multiple for trade in side_trades if trade.r_multiple < 0)
+        output[label] = {
+            "trades": len(side_trades),
+            "win_rate": sum(trade.r_multiple > 0 for trade in side_trades) / len(side_trades)
+            if side_trades else 0.0,
+            "profit_factor_r": winners_r / losers_r if losers_r > 0 else None,
+            "expectancy_r": sum(trade.r_multiple for trade in side_trades) / len(side_trades)
+            if side_trades else 0.0,
+            "net_r": sum(trade.r_multiple for trade in side_trades),
+            "exit_reasons": dict(sorted(Counter(trade.exit_reason for trade in side_trades).items())),
+        }
+    return output
+
+
 def summarize_directional_variant(result) -> dict:
     """Summarize both price directions in R units, not account dollars."""
     folds = []
@@ -134,6 +154,7 @@ def summarize_directional_variant(result) -> dict:
         "sample_status": result.sample_status,
         "fold_count": result.fold_count,
         "positive_folds": result.positive_folds,
+        "by_direction": _directional_side_metrics(ordered),
         "total_setups": sum(fold["setups"] for fold in folds),
         "buy_setups": sum(fold["buy_setups"] for fold in folds),
         "sell_setups": sum(fold["sell_setups"] for fold in folds),

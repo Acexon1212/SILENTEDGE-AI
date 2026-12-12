@@ -150,3 +150,40 @@ def test_breakeven_exit_is_disabled_by_default_and_rejects_invalid_trigger():
 
     with pytest.raises(ValueError, match="breakeven_trigger_r"):
         config(breakeven_trigger_r=0)
+
+
+def test_daily_drawdown_halt_counts_overnight_gap_from_prior_close():
+    first = datetime(2026, 1, 1, 23, 58, tzinfo=UTC)
+    data = [
+        Candle(first, 100, 101, 99, 100, 100),
+        Candle(first + timedelta(minutes=1), 100, 101, 99, 100, 100),
+        Candle(first + timedelta(minutes=2), 70, 75, 68, 70, 100),
+    ]
+    setup = BacktestSetup(first, 1, 90, 120)
+
+    result = run_backtest(data, [setup], config())
+
+    assert len(result.trades) == 1
+    assert result.trades[0].exit_reason == "STOP_GAP"
+    assert result.trades[0].exit_price == 70
+    assert result.daily_drawdown_halts == 1
+    assert result.final_equity < 9_800
+
+
+def test_daily_drawdown_halt_blocks_later_same_day_entries():
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    data = [
+        Candle(start, 100, 101, 99, 100, 100),
+        Candle(start + timedelta(minutes=1), 70, 75, 68, 70, 100),
+        Candle(start + timedelta(minutes=2), 70, 71, 69, 70, 100),
+        Candle(start + timedelta(minutes=3), 70, 71, 69, 70, 100),
+    ]
+    setups = [
+        BacktestSetup(start, 1, 90, 120),
+        BacktestSetup(start + timedelta(minutes=2), 1, 60, 80),
+    ]
+
+    result = run_backtest(data, setups, config())
+
+    assert len(result.trades) == 1
+    assert result.daily_drawdown_halts == 1

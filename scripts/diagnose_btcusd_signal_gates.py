@@ -24,7 +24,7 @@ from silent_edge_ai.signals import (
     SignalStrength,
     generate_signal,
 )
-from silent_edge_ai.validation import chronological_walk_forward_splits
+from silent_edge_ai.validation import chronological_holdout_split, chronological_walk_forward_splits
 
 TIMEFRAMES = ("5m", "15m", "1h", "4h")
 TEST_CANDLES = 288
@@ -36,9 +36,13 @@ def main() -> None:
     parser.add_argument("--archive-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--test-days", type=int, default=14)
+    parser.add_argument("--holdout-days", type=int, default=30)
+    parser.add_argument("--embargo-days", type=int, default=1)
     args = parser.parse_args()
     if not 1 <= args.test_days <= 90:
         raise SystemExit("--test-days must be between 1 and 90")
+    if args.holdout_days < 1 or args.embargo_days < 0:
+        raise SystemExit("--holdout-days must be positive and --embargo-days non-negative")
 
     datasets = {
         timeframe: combine_archive_reports((import_ohlcvt_csv(
@@ -51,6 +55,38 @@ def main() -> None:
     if manifest.get("provider") != "Bitfinex public REST API" or manifest.get("market") != "BTC/USD spot (tBTCUSD)":
         raise ValueError("Expected the verified Bitfinex BTC/USD spot archive")
 
+    development_5m, embargo_5m, holdout_5m = chronological_holdout_split(
+        datasets["5m"].candles,
+        holdout_size=TEST_CANDLES * args.holdout_days,
+        embargo_size=TEST_CANDLES * args.embargo_days,
+    )
+    durations = {
+        "4h": timedelta(hours=4), "1h": timedelta(hours=1),
+        "15m": timedelta(minutes=15), "5m": timedelta(minutes=5),
+    }
+    development_end = development_5m[-1].timestamp + durations["5m"]
+    datasets = {
+        timeframe: replace(
+            dataset,
+            candles=tuple(
+                candle for candle in dataset.candles
+                if candle.timestamp + durations[timeframe] <= development_end
+            ),
+        )
+        for timeframe, dataset in datasets.items()
+    }
+    reservation = {
+        "status": "RESERVED_UNTOUCHED_NOT_EVALUATED",
+        "holdout_days": args.holdout_days,
+        "holdout_candles": len(holdout_5m),
+        "holdout_start_utc": holdout_5m[0].timestamp.isoformat(),
+        "holdout_end_utc": (holdout_5m[-1].timestamp + durations["5m"]).isoformat(),
+        "embargo_days": args.embargo_days,
+        "embargo_candles": len(embargo_5m),
+        "embargo_start_utc": embargo_5m[0].timestamp.isoformat() if embargo_5m else None,
+        "embargo_end_utc": (embargo_5m[-1].timestamp + durations["5m"]).isoformat() if embargo_5m else None,
+        "development_end_utc": development_end.isoformat(),
+    }
     five_minute = datasets["5m"].candles
     test_count = TEST_CANDLES * args.test_days
     if len(five_minute) <= test_count + 200:
@@ -328,6 +364,11 @@ def main() -> None:
         "provider": manifest["provider"],
         "market": manifest["market"],
         "test_days_requested": args.test_days,
+        "development_window": {
+            "start_utc": datasets["5m"].first_timestamp.isoformat(),
+            "end_utc": (datasets["5m"].last_timestamp + durations["5m"]).isoformat(),
+        },
+        "reserved_final_holdout": reservation,
         "folds": folds,
         "total_decisions_diagnosed": total,
         "qualified_signals": qualified,
@@ -364,6 +405,7 @@ def main() -> None:
         "limitations": [
             "This measures policy sensitivity, not strategy profitability or execution quality.",
             "The FVG experiment is a narrowly defined research hypothesis, not a validated production rule.",
+            "The final holdout and preceding embargo are excluded before analysis and remain unevaluated.",
             "Historical diagnostic results do not predict future performance.",
         ],
     }

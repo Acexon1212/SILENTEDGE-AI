@@ -53,3 +53,19 @@ parameter selection and external data joins still require review.
 
 The engine remains research-only. It does not submit orders or manage a live
 account.
+
+
+## Optional lower-timeframe execution
+
+Walk-forward research can use an optional 1-minute archive for trade
+execution while retaining the 5-minute archive for signal decisions and
+fold boundaries. Each fold receives only 1-minute candles inside its own
+test window; the strategy still sees the same fully closed 5m/15m/1h/4h
+decision context. This reduces, but does not eliminate, intrabar path
+uncertainty.
+
+The current verified comparison archive contains no 1-minute dataset, so this
+mode has not yet been used for performance claims. It must be supplied and
+validated before selecting `execution_timeframe="1m"`. If the 1-minute
+coverage does not span a fold, the evaluator fails rather than silently
+falling back to 5-minute candles.

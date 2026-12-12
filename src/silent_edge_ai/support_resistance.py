@@ -6,7 +6,8 @@ guaranteed reaction points. Only fully confirmed pivots are considered.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+import itertools
+from dataclasses import dataclass, replace
 from datetime import datetime
 from math import isfinite
 
@@ -67,7 +68,7 @@ def analyze_support_resistance(
     if not candles:
         return SupportResistanceAnalysis(timeframe, None, (), (), (), ())
 
-    for previous, current in zip(candles, candles[1:]):
+    for previous, current in itertools.pairwise(candles):
         if current.timestamp <= previous.timestamp:
             raise ValueError("candles must be strictly chronological")
 
@@ -119,10 +120,10 @@ def analyze_support_resistance(
         )
 
         if swing.pivot_time in broken_references:
-            broken.append(PriceLevel(**{**level.__dict__, "status": "BROKEN"}))
+            broken.append(replace(level, status="BROKEN"))
             continue
         if swing.pivot_time in swept_references:
-            swept.append(PriceLevel(**{**level.__dict__, "status": "SWEPT"}))
+            swept.append(replace(level, status="SWEPT"))
             continue
 
         if swing.kind == "HIGH":

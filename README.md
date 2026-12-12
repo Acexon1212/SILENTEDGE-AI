@@ -348,11 +348,14 @@ This engine deliberately does not:
 - change the production signal configuration;
 - claim that the highest observed result will persist.
 
-Use it to compare predeclared hypotheses. Keep a holdout period untouched
-until the research choices are finalized, and account for multiple-comparison
-bias when many variants are tested. A strong result still requires broader
-market-regime coverage, realistic verified execution costs and independent
-replication.
+Use it to compare predeclared hypotheses. The one-call workflow below now
+requires an explicit final holdout boundary and excludes all candles at or
+after that boundary from development walk-forward runs. The holdout is recorded
+only as hashes, counts and timestamps; it is not evaluated or exposed to the
+variant comparison. Do not inspect it until research choices are frozen.
+Account for multiple-comparison bias when many variants are tested. A strong
+result still requires broader market-regime coverage, realistic verified
+execution costs and independent replication.
 
 
 ### Persistent experiment registry and research dashboard
@@ -441,6 +444,8 @@ dashboard path (when requested).
 Example:
 
 ```python
+from datetime import UTC, datetime
+
 from silent_edge_ai.backtest import BacktestConfig
 from silent_edge_ai.experiment_registry import ExperimentRegistry
 from silent_edge_ai.instruments import MarketCategory
@@ -467,9 +472,11 @@ result = run_archive_experiment_workflow(
     initial_train_size=500,
     test_size=100,
     registry=registry,
+    final_holdout_start=datetime(2026, 10, 1, 0, tzinfo=UTC),
     dashboard_path="research/dashboard/index.html",
 )
 print(result.stored_experiment.experiment_id)
+print(result.holdout_manifest["status"])
 print(result.dashboard_path)
 ```
 

@@ -643,7 +643,7 @@ def main() -> None:
         "test_days": args.test_days,
         "test_candles": test_candles,
         "reserved_final_holdout": {
-            "status": "RESERVED_UNTOUCHED_NOT_EVALUATED",
+            "status": "QUARANTINED_PREVIOUSLY_EXPOSED_NOT_USED_IN_THIS_RUN",
             "holdout_days": args.holdout_days,
             "embargo_days": args.embargo_days,
             "embargo_candles": len(embargo_candles),
@@ -653,7 +653,7 @@ def main() -> None:
                 final_holdout_candles[-1].timestamp
                 + timedelta(minutes=5)
             ).isoformat(),
-            "selection_policy": "No policy variant, exit challenger, or CSCV calculation receives these candles.",
+            "selection_policy": "No policy variant, exit challenger, or CSCV calculation in this run receives these candles. They were exposed by an earlier focused-strategy experiment and are not a pristine final holdout.",
         },
         "rolling_history_candles_per_timeframe": args.history_candles,
         "archive_manifest": manifest,
@@ -670,7 +670,7 @@ def main() -> None:
             "execution_mode": "LONG_ONLY_CASH_CAPPED_SPOT",
             "short_setups": "SKIPPED_IN_SPOT_RESULTS; SCORED_SEPARATELY_IN_DIRECTIONAL_R_RESEARCH",
         },
-        "method": "Same causal closed-candle pipeline and identical chronological OOS folds. A final chronological holdout is reserved and excluded from all variant scoring and CSCV selection. The existing spot study remains long-only and cash-capped. A separate symmetric directional R study scores BUY and SELL price paths without reporting account-dollar returns and without claiming broker short executability. Both use next-candle entries and conservative stop-first same-candle handling. Rolling history is bounded to the configured candle count per timeframe. No production rules changed and no orders submitted.",
+        "method": "Same causal closed-candle pipeline and identical chronological OOS folds. The final historical block is excluded from all variant scoring and CSCV selection; it was exposed by earlier focused-strategy research and is not an untouched holdout. Future final validation requires a new forward period or independently verified unseen data. The existing spot study remains long-only and cash-capped. A separate symmetric directional R study scores BUY and SELL price paths without reporting account-dollar returns and without claiming broker short executability. Both use next-candle entries and conservative stop-first same-candle handling. Rolling history is bounded to the configured candle count per timeframe. No production rules changed and no orders submitted.",
         "cost_scenarios": scenario_results,
         "limitations": [
             "All cost scenarios are illustrative; none is a verified venue execution-cost schedule.",
@@ -682,7 +682,7 @@ def main() -> None:
             "The $10 and $50 tests use 1% maximum fractional risk ($0.10 and $0.50 respectively); cash caps may reduce actual risk. Venue minimum order sizes and quantity increments remain unmodeled, so executable order status is not established.",
             "Entry timing is held at the existing next-candle rule in this experiment; this run isolates evidence thresholds, structure requirement, and TP2 reward-to-risk. Entry timing requires a separate causal retest-entry experiment.",
             "The separate directional R study does not model borrowing, margin requirements, short availability, or liquidation; it is not evidence that a SELL setup is executable at a broker.",
-            "Historical results do not predict future performance.",
+            "The excluded final historical block was evaluated by an earlier focused-strategy run and must not be presented as an untouched holdout.",\n            "Historical results do not predict future performance.",
         ],
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)

@@ -47,8 +47,11 @@ def test_pipeline_derives_votes_from_closed_candles_and_waits_without_structure(
         candles_by_timeframe=market_data(),
     )
 
-    assert result.votes[EvidenceGroup.TREND] == 1
-    assert result.votes[EvidenceGroup.MULTI_TIMEFRAME] == 1
+    # A smooth monotonic series has aligned EMAs but no confirmed 4H
+    # higher-high / higher-low pivots, so the higher-timeframe context remains
+    # unavailable rather than treating EMA stacking alone as a complete trend.
+    assert result.votes[EvidenceGroup.TREND] is None
+    assert result.votes[EvidenceGroup.MULTI_TIMEFRAME] is None
     assert result.votes[EvidenceGroup.MOMENTUM] == 0  # RSI is exhausted above the bullish band
     assert result.votes[EvidenceGroup.VOLATILITY] == 0
     assert result.votes[EvidenceGroup.VOLUME_LIQUIDITY] == 1  # relative volume confirms price above VWAP

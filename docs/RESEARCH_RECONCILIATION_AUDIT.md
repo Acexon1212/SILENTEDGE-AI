@@ -137,6 +137,8 @@ An exit-only challenger that moved the stop to breakeven after +1R improved the 
 
 **Research conclusion:** the 11 omitted SELL setups were not the reason the long-only candidate looked weak. When both directions are evaluated, the baseline remains negative before costs and deteriorates sharply under cost stress. No current evidence supports relaxing filters, enabling live trading, or claiming a repeatable edge.
 
+**Strategy coverage boundary:** this artifact evaluates the Trend Pullback Continuation setup generator only. It does not establish results for Liquidity Sweep Reversal or Range Rejection. Those two strategies still require separate, independently specified causal setup generators, exits, and same-fold backtests before the three-strategy system can be judged as a whole.
+
 ## Validation and reserved data
 
 - The audit comparison workflow completed successfully, including the identical archive download, research-audit run, unchanged foundation run and artifact upload.

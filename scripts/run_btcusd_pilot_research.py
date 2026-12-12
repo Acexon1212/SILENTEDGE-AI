@@ -128,7 +128,7 @@ def main() -> None:
         for timeframe, dataset in datasets.items()
     }
     reservation = {
-        "status": "RESERVED_UNTOUCHED_NOT_EVALUATED",
+        "status": "QUARANTINED_PREVIOUSLY_EXPOSED_NOT_USED_IN_THIS_RUN",
         "holdout_days": args.holdout_days,
         "holdout_candles": len(holdout_5m),
         "holdout_start_utc": holdout_5m[0].timestamp.isoformat(),
@@ -248,7 +248,7 @@ def main() -> None:
             "Zero spread, slippage, and commission are not realistic execution assumptions.",
             "The sample-status label is insufficient until the configured trade and fold thresholds are met.",
             "This analysis does not place orders and is not a live trading system.",
-            "The final holdout and preceding embargo are excluded before model analysis and remain unevaluated.",
+            "The final historical block and preceding embargo are excluded from this run; the block was exposed by an earlier experiment and is not a pristine final holdout.",
             "Historical results do not predict future performance.",
         ],
         "experiment_id": stored.experiment_id,

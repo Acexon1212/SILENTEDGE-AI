@@ -184,12 +184,12 @@ def run_backtest(
                 stop_hit = candle.low <= active_stop
                 target_hit = candle.high >= setup.target_price
                 stop_reference = min(candle.open, active_stop)
-                stop_gap = candle.open <= active_stop
+                stop_gap = candle.open < active_stop
             else:
                 stop_hit = candle.high >= active_stop
                 target_hit = candle.low <= setup.target_price
                 stop_reference = max(candle.open, active_stop)
-                stop_gap = candle.open >= active_stop
+                stop_gap = candle.open > active_stop
             if stop_hit:
                 adverse = stop_reference * config.slippage_fraction
                 exit_price = (

@@ -9,6 +9,7 @@ on:
       - ".github/workflows/btcusd-focused-research.yml"
       - "scripts/run_focused_btcusd_research.py"
       - "scripts/diagnose_btcusd_trend_gates.py"
+      - "scripts/compare_btcusd_signal_policies.py"
       - "tests/test_focused_research_holdout.py"
       - "src/silent_edge_ai/research_strategies.py"
       - "src/silent_edge_ai/causal.py"

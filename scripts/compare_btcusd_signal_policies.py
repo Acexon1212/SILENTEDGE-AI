@@ -19,7 +19,10 @@ from silent_edge_ai.backtest import BacktestConfig
 from silent_edge_ai.instruments import MarketCategory
 from silent_edge_ai.signals import SIGNAL_CONFIGS, EvidenceGroup
 from silent_edge_ai.strategy_experiments import run_strategy_experiments
-from silent_edge_ai.validation import probability_of_backtest_overfitting
+from silent_edge_ai.validation import (
+    chronological_holdout_split,
+    probability_of_backtest_overfitting,
+)
 
 TIMEFRAMES = ("5m", "15m", "1h", "4h")
 CANDLES_PER_DAY = 288
@@ -347,10 +350,16 @@ def main() -> None:
     parser.add_argument("--archive-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--test-days", type=int, default=30)
+    parser.add_argument("--holdout-days", type=int, default=30)
+    parser.add_argument("--embargo-days", type=int, default=1)
     parser.add_argument("--history-candles", type=int, default=500)
     args = parser.parse_args()
     if not 1 <= args.test_days <= 90:
         raise SystemExit("--test-days must be between 1 and 90")
+    if not 1 <= args.holdout_days <= 365:
+        raise SystemExit("--holdout-days must be between 1 and 365")
+    if not 0 <= args.embargo_days <= 30:
+        raise SystemExit("--embargo-days must be between 0 and 30")
     if args.history_candles < 250:
         raise SystemExit("--history-candles must be at least 250")
 
@@ -366,8 +375,23 @@ def main() -> None:
         raise ValueError("Expected the verified Bitfinex BTC/USD archive")
     count = datasets["5m"].candle_count
     test_candles = CANDLES_PER_DAY * args.test_days
-    if count <= test_candles + 200:
-        raise ValueError("Insufficient 5m history for requested out-of-sample window")
+    holdout_size = CANDLES_PER_DAY * args.holdout_days
+    embargo_size = CANDLES_PER_DAY * args.embargo_days
+    development_candles, embargo_candles, final_holdout_candles = (
+        chronological_holdout_split(
+            datasets["5m"].candles,
+            holdout_size=holdout_size,
+            embargo_size=embargo_size,
+        )
+    )
+    development_count = len(development_candles)
+    if development_count <= test_candles + 200:
+        raise ValueError("Insufficient development history before the reserved final holdout")
+    selection_datasets = dict(datasets)
+    selection_datasets["5m"] = replace(
+        datasets["5m"],
+        candles=development_candles,
+    )
 
     baseline = SIGNAL_CONFIGS[MarketCategory.CRYPTO]
     optional_sm = replace(
@@ -410,11 +434,11 @@ def main() -> None:
                 spot_only_cash=True,
             )
             report = run_strategy_experiments(
-                datasets,
+                selection_datasets,
                 category=MarketCategory.CRYPTO,
                 backtest_config=backtest_config,
                 variants=variants,
-                initial_train_size=count - test_candles,
+                initial_train_size=development_count - test_candles,
                 test_size=CANDLES_PER_DAY,
                 minimum_trades_for_sample_review=30,
                 minimum_folds_for_sample_review=3,
@@ -451,7 +475,7 @@ def main() -> None:
             spot_only_cash=False,
         )
         directional_report = run_strategy_experiments(
-            datasets,
+            selection_datasets,
             category=MarketCategory.CRYPTO,
             backtest_config=directional_config,
             variants=variants,
@@ -582,6 +606,19 @@ def main() -> None:
         "provider": "Bitfinex public REST API",
         "test_days": args.test_days,
         "test_candles": test_candles,
+        "reserved_final_holdout": {
+            "status": "RESERVED_UNTOUCHED_NOT_EVALUATED",
+            "holdout_days": args.holdout_days,
+            "embargo_days": args.embargo_days,
+            "embargo_candles": len(embargo_candles),
+            "holdout_candles": len(final_holdout_candles),
+            "start_utc": final_holdout_candles[0].timestamp.isoformat(),
+            "end_utc": (
+                final_holdout_candles[-1].timestamp
+                + __import__("datetime").timedelta(minutes=5)
+            ).isoformat(),
+            "selection_policy": "No policy variant, exit challenger, or CSCV calculation receives these candles.",
+        },
         "rolling_history_candles_per_timeframe": args.history_candles,
         "archive_manifest": manifest,
         "execution_cost_model": {
@@ -597,7 +634,7 @@ def main() -> None:
             "execution_mode": "LONG_ONLY_CASH_CAPPED_SPOT",
             "short_setups": "SKIPPED_IN_SPOT_RESULTS; SCORED_SEPARATELY_IN_DIRECTIONAL_R_RESEARCH",
         },
-        "method": "Same causal closed-candle pipeline and identical chronological OOS folds. The existing spot study remains long-only and cash-capped. A separate symmetric directional R study scores BUY and SELL price paths without reporting account-dollar returns and without claiming broker short executability. Both use next-candle entries and conservative stop-first same-candle handling. Rolling history is bounded to the configured candle count per timeframe. No production rules changed and no orders submitted.",
+        "method": "Same causal closed-candle pipeline and identical chronological OOS folds. A final chronological holdout is reserved and excluded from all variant scoring and CSCV selection. The existing spot study remains long-only and cash-capped. A separate symmetric directional R study scores BUY and SELL price paths without reporting account-dollar returns and without claiming broker short executability. Both use next-candle entries and conservative stop-first same-candle handling. Rolling history is bounded to the configured candle count per timeframe. No production rules changed and no orders submitted.",
         "cost_scenarios": scenario_results,
         "limitations": [
             "All cost scenarios are illustrative; none is a verified venue execution-cost schedule.",

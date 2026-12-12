@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
@@ -181,8 +182,12 @@ def main() -> None:
                 },
                 "variants": [summarize_variant(item, initial_equity) for item in report.variants],
             })
+    sequence_diagnostics = Counter(
+        analysis.setup_sequence_status for analysis in shared_analysis_cache.values()
+    )
     payload = {
         "status": "COMPLETED",
+        "setup_sequence_diagnostics": dict(sorted(sequence_diagnostics.items())),
         "market": "BTC/USD spot (tBTCUSD)",
         "provider": "Bitfinex public REST API",
         "test_days": args.test_days,

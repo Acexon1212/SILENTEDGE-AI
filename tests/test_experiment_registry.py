@@ -83,11 +83,14 @@ def test_registry_round_trip_and_dashboard(tmp_path):
         datasets_by_timeframe={"5m": dataset},
         category=MarketCategory.CRYPTO,
         backtest_config=config,
+        holdout_manifest={"status": "SEALED_NOT_EVALUATED", "cutoff_utc": "2026-12-01T08:00:00+00:00"},
     )
 
     loaded = registry.get(saved.experiment_id)
     assert loaded.payload_sha256 == saved.payload_sha256
     assert loaded.payload["dataset_provenance"]["5m"]["combined_sha256"] == "b" * 64
+    assert loaded.payload["schema_version"] == 2
+    assert loaded.payload["final_holdout"]["status"] == "SEALED_NOT_EVALUATED"
     assert loaded.payload["backtest_config"]["spread_price"] == 0.0
     assert loaded.payload["report"]["variants"][0]["sample_status"] == "INSUFFICIENT_SAMPLE"
 

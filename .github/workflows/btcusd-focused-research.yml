@@ -30,7 +30,7 @@ on:
       test_days:
         description: "Development-only out-of-sample days (1-90)"
         required: true
-        default: 30
+        default: 90
         type: number
       holdout_days:
         description: "Trailing historical days to quarantine; previously exposed, not a pristine holdout"
@@ -79,7 +79,7 @@ jobs:
         run: python -m pytest -q
       - name: Run cached focused strategy comparison
         env:
-          TEST_DAYS: ${{ inputs.test_days || 30 }}
+          TEST_DAYS: ${{ inputs.test_days || 90 }}
           HOLDOUT_DAYS: ${{ inputs.holdout_days || 30 }}
           EMBARGO_DAYS: ${{ inputs.embargo_days || 1 }}
         run: |
@@ -91,7 +91,7 @@ jobs:
             --embargo-days "$EMBARGO_DAYS"
       - name: Diagnose trend-continuation gates
         env:
-          TEST_DAYS: ${{ inputs.test_days || 30 }}
+          TEST_DAYS: ${{ inputs.test_days || 90 }}
           HOLDOUT_DAYS: ${{ inputs.holdout_days || 30 }}
           EMBARGO_DAYS: ${{ inputs.embargo_days || 1 }}
         run: python scripts/diagnose_btcusd_trend_gates.py --archive-dir data/archives/bitfinex --output data/research/btcusd-focused/trend-diagnostics.json --test-days "$TEST_DAYS" --holdout-days "$HOLDOUT_DAYS" --embargo-days "$EMBARGO_DAYS"

@@ -84,6 +84,12 @@ class MarketAnalysis:
     liquidity_intelligence: LiquidityIntelligence
     setup_sequence_status: str
     proposed_stop_price: float | None = None
+    # Expose independent higher-timeframe gates for research diagnostics.
+    four_hour_ema_direction: int | None = None
+    four_hour_swing_direction: int | None = None
+    four_hour_combined_direction: int | None = None
+    one_hour_ema_direction: int | None = None
+    final_context_direction: int | None = None
 
 
 def _validate_series(candles: Sequence[Candle], timeframe: str) -> None:
@@ -682,6 +688,11 @@ def analyze_market(
         liquidity_intelligence=liquidity_metrics,
         setup_sequence_status=setup_sequence_status,
         proposed_stop_price=proposed_stop_price,
+        four_hour_ema_direction=four_hour_direction,
+        four_hour_swing_direction=four_hour_structure_direction,
+        four_hour_combined_direction=trend_vote,
+        one_hour_ema_direction=one_hour_direction,
+        final_context_direction=context_direction,
     )
 
 

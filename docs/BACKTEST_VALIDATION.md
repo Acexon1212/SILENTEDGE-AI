@@ -40,15 +40,38 @@ lookahead or data leakage. Strategy-specific indicators, feature engineering,
 parameter selection and external data joins still require review.
 
 
-## Confirmation freshness
+## Trend Pullback Continuation entry sequence
 
-Trend Pullback Continuation accepts a 5m BOS/CHoCH only when the event is on
-the latest fully closed 5m candle. Entry is evaluated at the next available
-candle, so an older trigger is discarded instead of being treated as a fresh
-signal several candles later. This is an entry-timing integrity rule, not an
-additional indicator filter and not a claim of positive expectancy. It must
-be re-evaluated on the same walk-forward archive and execution-cost scenarios;
-the final chronological holdout remains excluded.
+The development candidate now applies these closed-candle conditions:
+
+1. The 4H EMA20/EMA50/EMA200 stack must agree with price position relative to
+   EMA20 and the recent EMA20 slope. Confirmed 4H swing highs and lows must
+   also form higher highs/higher lows for longs, or lower highs/lower lows for
+   shorts.
+2. The 1H EMA stack, price position and EMA20 slope must align with the 4H
+   direction. The 4H trend vote and 1H alignment vote are separate evidence
+   contributions rather than two copies of the same vote.
+3. A recent 15m candle must pull back to the EMA20 area within 0.25 ATR and
+   close back on the trend side of both EMA20 and EMA50 with a directional
+   body.
+4. A 5m candle must close beyond a confirmed local swing in the trend
+   direction after the 15m pullback. A break alone is not an entry.
+5. Within the next three closed 5m candles, price must retest the broken swing
+   level within 0.15 of 5m ATR and close back beyond it in the trend
+   direction. A failed break, stale event, or missing retest remains WAIT.
+6. The proposed stop is placed beyond the retest candle extreme with a 0.10
+   ATR buffer. Existing stop-distance validation and 1R/2R research targets
+   still apply. Entry is evaluated at the next available 5m candle.
+
+This is a research candidate informed by discretionary EMA-pullback and
+structure-retest practices. It is not a proven edge. ADX/DMI, volume,
+liquidity sweeps, displacement, FVG and premium/discount remain context and
+are not mandatory gates for this strategy.
+
+The signal alignment score is a configured confluence score, not a win
+probability. A score of 90/100 does not mean a 90% chance of winning. Higher
+timeframe trend and multi-timeframe alignment are related market evidence,
+not statistically independent predictors.
 
 ## Remaining validation work
 
@@ -60,10 +83,15 @@ the final chronological holdout remains excluded.
   implemented; the BTC comparison now reserves the final 30 days by default,
   separated by a one-day embargo, and excludes that data from all variant
   scoring and CSCV selection.
-- Use `probability_of_backtest_overfitting` on aligned strategy return series
-  to estimate CSCV selection bias. This diagnostic is implemented and tested,
-  but it has not yet been applied to the current strategy comparison. Deflated
-  Sharpe Ratio and a full record of all tried variants remain future work.
+- The comparison now applies the simplified CSCV Probability of
+  Backtest Overfitting diagnostic to aligned policy-variant daily-fold returns.
+  The previous seven-variant study reported a high PBO estimate (about 95.7%),
+  which is a selection-bias warning, not a probability that the market strategy
+  will lose. The diagnostic uses mean fold return as its selection metric;
+  Deflated Sharpe Ratio and a complete experiment registry remain future work.
+- The final 30-day chronological holdout is reserved with a one-day embargo
+  and remains untouched. It must not be evaluated until a candidate rule set
+  is frozen. The new retest candidate is still under development-window review.
 - Use venue-specific spread, fee, funding and slippage evidence where available.
   Placeholder stress costs must remain labelled illustrative.
 
@@ -97,8 +125,7 @@ in-sample tends to rank below the median out of sample across combinatorial
 splits. The comparison script now reports this diagnostic across its policy
 variants and breakeven challengers using independent daily-fold net returns.
 
-The current comparison must still finish before its PBO values can be reviewed.
-The newly reserved holdout is not used by this comparison and has not yet been
-evaluated. The PBO estimate is only as meaningful as the return series and
-experiment history supplied to it. A Deflated Sharpe Ratio implementation is
-not included yet.
+The previous comparison completed and its PBO result is available for review.
+The newly reserved final holdout was not used and has not yet been evaluated.
+The PBO estimate is only as meaningful as the return series and experiment
+history supplied to it. A Deflated Sharpe Ratio implementation is not included yet.

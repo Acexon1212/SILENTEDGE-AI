@@ -286,15 +286,16 @@ def _trend_pullback_setup_vote(
         if fast is None or slow is None or current_atr is None or current_atr <= 0:
             continue
         candle = setup_candles[index]
+        tolerance = touch_atr_tolerance * current_atr
         if context_direction == 1:
-            touched_ema = candle.low <= fast + touch_atr_tolerance * current_atr
+            touched_ema = fast - tolerance <= candle.low <= fast + tolerance
             rejected = (
                 candle.close >= fast
                 and candle.close > slow
                 and candle.close > candle.open
             )
         else:
-            touched_ema = candle.high >= fast - touch_atr_tolerance * current_atr
+            touched_ema = fast - tolerance <= candle.high <= fast + tolerance
             rejected = (
                 candle.close <= fast
                 and candle.close < slow

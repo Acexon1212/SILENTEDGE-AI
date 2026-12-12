@@ -110,3 +110,31 @@ def test_trend_pullback_playbook_rejects_misaligned_higher_timeframes():
 
     assert vote is None
     assert status == "WAIT: 4h and 1h trend are not aligned"
+
+
+
+def test_trend_pullback_rejects_a_deep_break_through_ema20():
+    from silent_edge_ai.indicators import ema
+
+    setup = _trend_candles()
+    fast = ema([row.close for row in setup], 20)[-1]
+    last = setup[-1]
+    setup[-1] = Candle(
+        timestamp=last.timestamp,
+        open=last.open,
+        high=last.high,
+        low=fast - 5.0,
+        close=last.close,
+        volume=last.volume,
+    )
+    confirmation_candles, confirmation = _confirmation_after(setup[-1], "BULLISH")
+
+    vote, status = _trend_pullback_setup_vote(
+        context_direction=1,
+        setup_candles=setup,
+        confirmation=confirmation,
+        confirmation_candles=confirmation_candles,
+    )
+
+    assert vote is None
+    assert status == "WAIT: no 15m EMA20 pullback and rejection"

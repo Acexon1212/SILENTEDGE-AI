@@ -1,15 +1,36 @@
 {
   "reviewer": "gpt",
   "packet_id": "ba9ee44a262b82c126ba59e992189edb2c5b6b0fc954b0fb770a7b6c530fa5da",
-  "assessment": "insufficient_evidence",
-  "confidence": 0,
-  "key_findings": [],
-  "risk_notes": [],
-  "falsifiable_checks": [],
+  "assessment": "flags_research_issue",
+  "confidence": 0.91,
+  "key_findings": [
+    "Removing the mandatory 5m retest increased the recorded setup count from 1 to 36, but the candidate still produced only 23 trades across 90 daily folds. The candidate's 21.74% win rate, 0.6535 profit factor and -0.009637R mean fold expectancy do not support a profitability claim.",
+    "The candidate's reported cost-stress profit factors are all below 1. The result remains negative under every supplied cost scenario.",
+    "The foundation baseline has only one trade, so the apparent increase in activity is measurable but a meaningful relative performance improvement over foundation is not established.",
+    "The combined higher-timeframe EMA plus 4H swing rejection count is large, but it does not reveal whether EMA alignment, swing structure, or their interaction is responsible. The split diagnostic is correctly identified as missing.",
+    "There is a reconciliation question between 38 confirmed setup events and 36 counted candidate setups. The event-to-setup deduplication and exclusion rules should be documented before interpreting the difference."
+  ],
+  "risk_notes": [
+    "The 90 daily folds are not 90 independent market regimes; adjacent folds may be serially dependent. Fold count must not be treated as an effective independent sample size without further analysis.",
+    "The summed independent-fold PnL is not a compounded equity curve and should not be presented as an account return.",
+    "Illustrative cost stress is not a substitute for verified venue spread, fees, slippage, funding and market-impact evidence.",
+    "OHLCV candles cannot fully resolve intrabar sequencing. Confirmed swing pivots and BOS/CHoCH must be timestamped only after their confirmation bars close.",
+    "The reserved 30-day chronological holdout must remain untouched until the candidate and analysis plan are frozen.",
+    "The packet does not contain implementation-level evidence for Liquidity Sweep Reversal or Range Rejection, and it is insufficient to independently verify that the risk controls are enforced in every execution path."
+  ],
+  "falsifiable_checks": [
+    "For every pivot used by the 4H swing filter and 5m BOS/CHoCH, record the pivot's occurrence time and its confirmation time; assert that no decision uses it before confirmation.",
+    "Repeat the causal-history append-future-candles regression for the strategy's swing, BOS/CHoCH and EMA feature paths, not only the general candle builder.",
+    "Instrument separate counters for 4H EMA alignment, 4H swing alignment, 1H alignment and their combined gate. Define mutually exclusive WAIT-reason precedence and reconcile all counts against evaluated candles.",
+    "Trace all 38 confirmed setup events to accepted or rejected setup records and explain the difference from 36 counted setups.",
+    "On the development window only, compare the original and no-retest policies on identical folds and costs using paired per-fold deltas, fold-level distributions and a block-aware uncertainty estimate; do not inspect the reserved holdout.",
+    "Before any 15m EMA50 relaxation, pre-register one isolated ablation, its expected diagnostic change and its rejection criteria. Do not combine it with another filter change.",
+    "Keep the final holdout unopened until data, policy, thresholds and reporting code are frozen."
+  ],
   "strategy_notes": {
-    "trend_pullback_continuation": "",
-    "liquidity_sweep_reversal": "",
-    "range_rejection": ""
+    "trend_pullback_continuation": "The retest-removal candidate is not validated. More setups did not translate into positive expectancy. Keep the current rule set unchanged while resolving the gate diagnostics and event reconciliation.",
+    "liquidity_sweep_reversal": "Not evaluated by this packet. Do not infer performance or readiness from the Trend Pullback experiment.",
+    "range_rejection": "Not evaluated by this packet. Do not infer performance or readiness from the Trend Pullback experiment."
   },
   "control_integrity": "not_assessed"
 }

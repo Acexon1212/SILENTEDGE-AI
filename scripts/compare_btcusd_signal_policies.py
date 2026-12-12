@@ -682,7 +682,8 @@ def main() -> None:
             "The $10 and $50 tests use 1% maximum fractional risk ($0.10 and $0.50 respectively); cash caps may reduce actual risk. Venue minimum order sizes and quantity increments remain unmodeled, so executable order status is not established.",
             "Entry timing is held at the existing next-candle rule in this experiment; this run isolates evidence thresholds, structure requirement, and TP2 reward-to-risk. Entry timing requires a separate causal retest-entry experiment.",
             "The separate directional R study does not model borrowing, margin requirements, short availability, or liquidation; it is not evidence that a SELL setup is executable at a broker.",
-            "The excluded final historical block was evaluated by an earlier focused-strategy run and must not be presented as an untouched holdout.",\n            "Historical results do not predict future performance.",
+            "The excluded final historical block was evaluated by an earlier focused-strategy run and must not be presented as an untouched holdout.",
+            "Historical results do not predict future performance.",
         ],
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)

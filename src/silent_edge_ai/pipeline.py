@@ -324,57 +324,6 @@ def _trend_pullback_setup_vote(
     return context_direction, "TREND_PULLBACK_CONFIRMED"
 
 
-def _sequential_setup_vote(
-    setup: StructureAnalysis,
-    confirmation: StructureAnalysis,
-    *,
-    setup_candles: Sequence[Candle],
-    confirmation_candles: Sequence[Candle],
-    max_setup_age_bars: int = 4,
-    max_displacement_age_bars: int = 3,
-) -> tuple[int | None, str]:
-    """Require a fresh sweep -> displacement -> structure-break sequence.
-
-    Events are timestamped on their confirmation candles. The 15m sweep must
-    be recent; a 5m displacement must occur after it; and a 5m BOS/CHoCH must
-    follow that displacement. Stale or out-of-order events cannot be paired.
-    """
-    sweeps = [
-        event for event in setup.events
-        if event.kind == "LIQUIDITY_SWEEP"
-        and event.candle_index >= len(setup_candles) - max_setup_age_bars
-    ]
-    if not sweeps:
-        return None, "WAIT: no fresh 15m liquidity sweep"
-    sweep = sweeps[-1]
-    # StructureEvent.time is the candle OPEN timestamp. Compare actual
-    # confirmation closes across 15m and 5m rather than mixing open times.
-    sweep_confirmed_at = sweep.time + timedelta(minutes=15)
-    displacement_events = [
-        event for event in confirmation.events
-        if event.kind == "DISPLACEMENT"
-        and event.time + timedelta(minutes=5) > sweep_confirmed_at
-        and event.candle_index >= len(confirmation_candles) - max_displacement_age_bars
-    ]
-    if not displacement_events:
-        return None, "WAIT: no fresh 5m displacement after the 15m sweep"
-    displacement = displacement_events[-1]
-    displacement_confirmed_at = displacement.time + timedelta(minutes=5)
-    structure_events = [
-        event for event in confirmation.events
-        if event.kind in {"BOS", "CHOCH"}
-        and event.time + timedelta(minutes=5) > displacement_confirmed_at
-        and event.candle_index >= len(confirmation_candles) - max_displacement_age_bars
-    ]
-    if not structure_events:
-        return None, "WAIT: no 5m BOS/CHoCH after displacement"
-    confirmation_event = structure_events[-1]
-    directions = (sweep.direction, displacement.direction, confirmation_event.direction)
-    if len(set(directions)) != 1:
-        return 0, "WAIT: sweep, displacement and structure directions conflict"
-    return (1 if directions[0] == "BULLISH" else -1), "SEQUENCE_CONFIRMED"
-
-
 def analyze_market(
     *,
     symbol: str,

@@ -578,6 +578,32 @@ def main() -> None:
         ).items()))
         for group in EvidenceGroup
     }
+    # Split the 4H trend gate into its independent components. Values are
+    # {-1, 0, 1, None}; None means unavailable, while 0 means a measured
+    # neutral/conflicting state. This avoids conflating missing structure with
+    # a bearish or neutral market.
+    higher_timeframe_gate_fields = (
+        "four_hour_ema_direction",
+        "four_hour_swing_direction",
+        "four_hour_combined_direction",
+        "one_hour_ema_direction",
+        "final_context_direction",
+    )
+    higher_timeframe_gate_diagnostics = {
+        field: dict(sorted(Counter(
+            "UNAVAILABLE" if getattr(analysis, field) is None
+            else str(getattr(analysis, field))
+            for analysis in analyses
+        ).items()))
+        for field in higher_timeframe_gate_fields
+    }
+    four_hour_gate_cross_diagnostics = dict(sorted(Counter(
+        (
+            "UNAVAILABLE" if analysis.four_hour_ema_direction is None else str(analysis.four_hour_ema_direction),
+            "UNAVAILABLE" if analysis.four_hour_swing_direction is None else str(analysis.four_hour_swing_direction),
+        )
+        for analysis in analyses
+    ).items(), key=lambda item: item[0]))
     payload = {
         "status": "COMPLETED",
         "setup_sequence_diagnostics": dict(sorted(sequence_diagnostics.items())),
@@ -586,6 +612,11 @@ def main() -> None:
         "smart_money_reason_diagnostics": dict(sorted(smart_money_reason_diagnostics.items())),
         "signal_wait_reason_diagnostics": dict(sorted(signal_wait_reason_diagnostics.items())),
         "evidence_vote_diagnostics": evidence_vote_diagnostics,
+        "higher_timeframe_gate_diagnostics": higher_timeframe_gate_diagnostics,
+        "four_hour_ema_vs_swing_cross_diagnostics": [
+            {"ema_direction": ema, "swing_direction": swing, "evaluations": count}
+            for (ema, swing), count in four_hour_gate_cross_diagnostics.items()
+        ],
         "market_structure_vote_semantics": (
             "The market_structure vote is the complete Trend Pullback Continuation trigger state, "
             "not a raw BOS/CHoCH detector status. UNAVAILABLE means the full 4H/1H bias + "

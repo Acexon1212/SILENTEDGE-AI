@@ -25,6 +25,15 @@ button.active{color:var(--text);border-color:var(--blue);background:#17263a}
 .reason{padding:7px 0;color:var(--muted);border-bottom:1px solid #263548;font-size:10px}.warning{color:var(--amber)}.good{color:var(--green)}.bad{color:var(--red)}
 footer{padding:14px 2px;color:var(--muted);font-size:10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .empty{padding:18px;color:var(--muted);text-align:center}
+.builder-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(260px,.8fr);gap:10px;padding:12px}
+.builder-editor{width:100%;min-height:300px;resize:vertical;background:#080f18;color:#dce8f5;border:1px solid var(--line);border-radius:6px;padding:12px;font:11px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2}
+.builder-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.builder-button{padding:9px 13px;color:var(--text);border-color:#49698f;background:#15243a}
+.builder-result{min-height:300px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:12px;overflow:auto}
+.builder-trace{padding:6px 0;border-bottom:1px solid #243143;color:var(--muted);font-size:10px;overflow-wrap:anywhere}
+.builder-trace.good{color:var(--green)}.builder-trace.bad{color:var(--red)}.builder-trace.warning{color:var(--amber)}
+.builder-heading{font-size:15px;font-weight:800;letter-spacing:.08em;margin-bottom:5px}
+@media(max-width:900px){.builder-layout{grid-template-columns:1fr}}
 @media(max-width:900px){.layout{grid-template-columns:1fr}.markets{grid-template-columns:repeat(3,1fr)}.chart{height:290px}}
 @media(max-width:520px){header{padding:0 12px}.headright .pill:nth-child(2){display:none}main{padding:9px}.markets{grid-template-columns:repeat(2,1fr)}.price{font-size:18px}.stats{grid-template-columns:repeat(2,1fr)}.twocol{grid-template-columns:1fr}.chart{height:250px}}
 </style></head><body>
@@ -51,6 +60,57 @@ footer{padding:14px 2px;color:var(--muted);font-size:10px;display:flex;justify-c
 <section class="panel" style="margin-top:10px"><div class="panelhead"><span class="paneltitle">FAIR VALUE GAP ANALYSIS / ALL TIMEFRAMES</span><span class="tag">CLOSED-CANDLE ZONES</span></div><div class="list" id="fvgAnalysis"></div></section>
 </div>
 <section class="panel" style="margin-top:10px"><div class="panelhead"><span class="paneltitle">MULTI-TIMEFRAME STATUS</span><span class="tiny">4H CONTEXT → 1H CONFIRMATION → 15M SETUP → 5M CONFIRMATION</span></div><div style="overflow:auto"><table class="table"><thead><tr><th>TIMEFRAME</th><th>LAST CLOSED (UTC)</th><th>CLOSE</th><th>EMA20</th><th>EMA50</th><th>EMA200</th><th>RSI</th><th>DIRECTION</th><th>BARS</th></tr></thead><tbody id="tfTable"></tbody></table></div></section>
+<section class="panel" style="margin-top:10px" id="signalBuilderPanel">
+<div class="panelhead"><span class="paneltitle">SIGNAL BUILDER / CUSTOM RESEARCH RULES</span><span class="tag">AND · OR · MULTI-TIMEFRAME · READ ONLY</span></div>
+<div class="tradehint">Build independent rules using closed-candle indicator values and confirmed structure events. This result does not replace the official signal or generate entry, stop-loss, target prices, or orders. Active market: <b id="builderSymbol">BTC/USD</b>.</div>
+<div class="builder-layout">
+<div><textarea id="builderConfig" class="builder-editor" spellcheck="false" aria-label="Signal Builder JSON configuration">{
+  "version": 1,
+  "name": "Multi-timeframe continuation",
+  "rules": [
+    {
+      "id": "bullish-continuation",
+      "name": "Bullish continuation",
+      "direction": "BUY",
+      "group": {
+        "logic": "ALL",
+        "conditions": [
+          {"source":"indicator","timeframe":"4h","field":"direction","operator":"eq","value":1},
+          {"source":"indicator","timeframe":"1h","field":"direction","operator":"eq","value":1},
+          {
+            "logic":"ANY",
+            "conditions":[
+              {"source":"indicator","timeframe":"5m","field":"rsi","operator":"gte","value":50},
+              {"source":"structure_event","timeframe":"5m","event":"BOS","direction":"BULLISH","operator":"present"}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bearish-continuation",
+      "name": "Bearish continuation",
+      "direction": "SELL",
+      "group": {
+        "logic": "ALL",
+        "conditions": [
+          {"source":"indicator","timeframe":"4h","field":"direction","operator":"eq","value":-1},
+          {"source":"indicator","timeframe":"1h","field":"direction","operator":"eq","value":-1},
+          {
+            "logic":"ANY",
+            "conditions":[
+              {"source":"indicator","timeframe":"5m","field":"rsi","operator":"lte","value":50},
+              {"source":"structure_event","timeframe":"5m","event":"BOS","direction":"BEARISH","operator":"present"}
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}</textarea>
+<div class="builder-actions"><button id="evaluateBuilder" class="builder-button">EVALUATE RULESET</button><button id="resetBuilder">RESET EXAMPLE</button><span class="tiny" id="builderStatus">Not evaluated</span></div></div>
+<div class="builder-result" id="builderResult"><div class="empty">No custom rules evaluated. Edit the JSON rules and press EVALUATE RULESET.</div></div>
+</div></section>
 <footer><span id="feedStatus">Feed status: awaiting connection</span><span id="serverTime">Server time: —</span></footer>
 <div class="tiny warning" id="disclaimer">Market data and analysis are loading. Missing/stale evidence must remain WAIT. No orders are placed.</div>
 </main>
@@ -118,8 +178,35 @@ setText('tradeStatus',approved?'QUALIFIED '+s.action:'NO QUALIFIED SETUP');
 values.forEach(([id,value])=>setText(id,approved&&value!==null&&value!==undefined&&Number.isFinite(Number(value))?fmt(value,selected.includes('JPY')?3:selected.includes('XAU')||selected.includes('XAG')?2:5):'—'));
 setText('tradeHint',approved?'Levels are proposed research levels from the signal engine, not orders or guaranteed fills. Confirm spread, execution costs and risk before any independent decision.':'No qualified BUY/SELL signal. Entry, SL and TP levels remain hidden until the signal engine approves a setup.');
 }
-function renderSelected(data){if(!data)return;const market=data.markets?.[selected]||{},a=market.analysis,t=market.tick;setText('chartTitle',selected+' · '+tf.toUpperCase()+' CLOSED CANDLES');setText('chartSub',a?'Analysis refreshed '+time(a.analysis_time):'Waiting for initial analysis');setText('lastClose','LAST CLOSED '+(a?time(a.timeframes[tf]?.timestamp):'—'));setText('quoteLine',t?(t.source==='Last closed 5m candle'?'LAST CLOSED 5M ':'LIVE QUOTE ')+fmt(t.price,selected.includes('JPY')?3:5)+' · '+Math.round(t.age_seconds)+'s old':'LIVE QUOTE —');renderIndicators(a);drawChart(a,t);const s=a?.signal;setText('action',s?.action||'WAIT');$('action').className='action '+(s?.action==='BUY'?'buy':s?.action==='SELL'?'sell':'wait');setText('strength',s?.strength||'PENDING');setText('coverage',s?s.coverage+'%':'—%');setText('buyScore',s?.buy_score??'—');setText('sellScore',s?.sell_score??'—');$('buyBar').style.width=(s?.buy_score||0)+'%';$('sellBar').style.width=(s?.sell_score||0)+'%';renderVotes(a);renderTradePlan(s);renderSupportResistance(a);$('reasons').innerHTML=(s?.reasons||['Analysis is pending.']).map(x=>'<div class="reason">'+x.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</div>').join('');setText('structureTitle','MARKET STRUCTURE / '+tf.toUpperCase());renderStructure(a,tf);renderPatterns(a,tf);renderFvgs(a);
+function renderSelected(data){if(!data)return;const market=data.markets?.[selected]||{},a=market.analysis,t=market.tick;setText('builderSymbol',selected);setText('chartTitle',selected+' · '+tf.toUpperCase()+' CLOSED CANDLES');setText('chartSub',a?'Analysis refreshed '+time(a.analysis_time):'Waiting for initial analysis');setText('lastClose','LAST CLOSED '+(a?time(a.timeframes[tf]?.timestamp):'—'));setText('quoteLine',t?(t.source==='Last closed 5m candle'?'LAST CLOSED 5M ':'LIVE QUOTE ')+fmt(t.price,selected.includes('JPY')?3:5)+' · '+Math.round(t.age_seconds)+'s old':'LIVE QUOTE —');renderIndicators(a);drawChart(a,t);const s=a?.signal;setText('action',s?.action||'WAIT');$('action').className='action '+(s?.action==='BUY'?'buy':s?.action==='SELL'?'sell':'wait');setText('strength',s?.strength||'PENDING');setText('coverage',s?s.coverage+'%':'—%');setText('buyScore',s?.buy_score??'—');setText('sellScore',s?.sell_score??'—');$('buyBar').style.width=(s?.buy_score||0)+'%';$('sellBar').style.width=(s?.sell_score||0)+'%';renderVotes(a);renderTradePlan(s);renderSupportResistance(a);$('reasons').innerHTML=(s?.reasons||['Analysis is pending.']).map(x=>'<div class="reason">'+x.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</div>').join('');setText('structureTitle','MARKET STRUCTURE / '+tf.toUpperCase());renderStructure(a,tf);renderPatterns(a,tf);renderFvgs(a);
 const tfs=['4h','1h','15m','5m'];$('tfTable').innerHTML=tfs.map(k=>{const x=a?.timeframes?.[k];return '<tr><td>'+k.toUpperCase()+'</td><td>'+time(x?.timestamp)+'</td><td>'+fmt(x?.close,5)+'</td><td>'+fmt(x?.ema20,5)+'</td><td>'+fmt(x?.ema50,5)+'</td><td>'+fmt(x?.ema200,5)+'</td><td>'+fmt(x?.rsi,2)+'</td><td>'+((x?.direction===1)?'BULLISH':x?.direction===-1?'BEARISH':x?.direction===0?'MIXED':'—')+'</td><td>'+(x?.count??'—')+'</td></tr>'}).join('');}
+const defaultSignalBuilderConfig=document.getElementById('builderConfig').value;
+function renderBuilderDecision(data){
+const box=$('builderResult');box.innerHTML='';
+const heading=document.createElement('div');heading.className='builder-heading '+(data.action==='BUY'?'good':data.action==='SELL'?'bad':'warning');heading.textContent='CUSTOM RESULT: '+data.action;box.append(heading);
+(data.reasons||[]).forEach(reason=>{const row=document.createElement('div');row.className='builder-trace';row.textContent=reason;box.append(row)});
+(data.traces||[]).forEach(rule=>{
+const title=document.createElement('div');title.className='builder-trace '+(rule.matched?'good':'warning');title.textContent=(rule.matched?'MATCH':'NO MATCH')+' · '+rule.direction+' · '+rule.name+' ['+rule.rule_id+']';box.append(title);
+const walk=(node,depth=0)=>{if(!node)return;const line=document.createElement('div');line.className='builder-trace '+(node.matched?'good':'bad');line.style.paddingLeft=(10+depth*14)+'px';if(node.logic){line.textContent=node.path+' · '+node.logic+' group · '+(node.matched?'MATCH':'NO MATCH');box.append(line);(node.children||[]).forEach(child=>walk(child,depth+1))}else{line.textContent=node.path+' · '+node.timeframe+' · '+node.expression+' · '+node.status+(node.observed===null?'':' · observed '+node.observed);box.append(line)}};
+walk(rule.group);
+});
+const note=document.createElement('div');note.className='tradehint';note.textContent=data.note||'Research-only result. No order has been placed.';box.append(note);
+}
+async function evaluateBuilder(){
+const button=$('evaluateBuilder');button.disabled=true;setText('builderStatus','Evaluating '+selected+'…');
+try{
+const config=JSON.parse($('builderConfig').value);
+const response=await fetch('/api/signal-builder/evaluate',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selected,config})});
+const data=await response.json();
+if(!response.ok)throw new Error(data.error||('HTTP '+response.status));
+renderBuilderDecision(data);setText('builderStatus','Evaluated on latest closed '+selected+' snapshot');
+}catch(error){
+$('builderResult').textContent='Signal Builder error: '+error.message;
+setText('builderStatus','Evaluation failed');
+}finally{button.disabled=false}
+}
+$('evaluateBuilder').addEventListener('click',evaluateBuilder);
+$('resetBuilder').addEventListener('click',()=>{$('builderConfig').value=defaultSignalBuilderConfig;$('builderResult').textContent='Example restored. Press EVALUATE RULESET to run it.';setText('builderStatus','Example restored')});
 async function poll(){try{const r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();latest=d;const ok=d.status==='CONNECTED';$('dot').className='dot '+(ok?'ok':d.status==='DEGRADED'?'bad':'');setText('connection',d.status);setText('feedStatus',d.status_message||'');setText('serverTime','Server time: '+time(d.server_time));setText('disclaimer',d.disclaimer||'');renderMarkets(d);renderSelected(d); }catch(e){$('dot').className='dot bad';setText('connection','API OFFLINE');setText('feedStatus','Dashboard API unavailable: '+e.message)}}
 $('timeframes').addEventListener('click',e=>{const b=e.target.closest('button[data-tf]');if(!b)return;tf=b.dataset.tf;document.querySelectorAll('#timeframes button').forEach(x=>x.classList.toggle('active',x===b));if(latest)renderSelected(latest)});
 window.addEventListener('resize',()=>{if(latest)poll()});poll();setInterval(poll,2000);

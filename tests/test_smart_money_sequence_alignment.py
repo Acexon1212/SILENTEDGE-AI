@@ -6,8 +6,8 @@ from silent_edge_ai.sessions import SessionContext
 from silent_edge_ai.structure import StructureAnalysis, StructureEvent, SwingPoint
 
 
-def _inputs(*, displacement_direction: str = "BULLISH", displacement_time=None):
-    latest_time = datetime(2026, 1, 2, 0, 15, tzinfo=UTC)
+def _inputs(*, displacement_direction: str = "BULLISH", displacement_time=None, latest_time=None):
+    latest_time = latest_time or datetime(2026, 1, 2, 0, 15, tzinfo=UTC)
     latest = Candle(latest_time, 102.0, 103.5, 101.5, 103.0, 100.0)
     swing = SwingPoint(
         "HIGH", 110.0,
@@ -60,7 +60,8 @@ def test_smart_money_rejects_displacement_that_conflicts_with_sweep():
 
 def test_smart_money_rejects_displacement_older_than_confirmation_window():
     latest, swing, sweep, displacement = _inputs(
-        displacement_time=datetime(2026, 1, 2, 0, 0, tzinfo=UTC)
+        displacement_time=datetime(2026, 1, 2, 0, 0, tzinfo=UTC),
+        latest_time=datetime(2026, 1, 2, 0, 20, tzinfo=UTC),
     )
     result = _analyze(latest, swing, sweep, displacement)
 

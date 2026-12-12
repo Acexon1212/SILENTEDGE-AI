@@ -1,7 +1,7 @@
 """Expanding-window walk-forward evaluation for offline archive datasets."""
 from __future__ import annotations
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -19,6 +19,7 @@ _TIMEFRAME_DURATIONS = {
     "1h": timedelta(hours=1),
     "15m": timedelta(minutes=15),
     "5m": timedelta(minutes=5),
+    "1m": timedelta(minutes=1),
 }
 
 
@@ -61,6 +62,7 @@ def run_archive_walk_forward(
     max_history_candles: int = 2000,
     analysis_cache: dict[datetime, MarketAnalysis] | None = None,
     setup_builder: Callable[[datetime, Mapping[str, tuple]], BacktestSetup | None] | None = None,
+    execution_timeframe: str = "5m",
 ) -> WalkForwardBacktestReport:
     """Evaluate causal strategy signals on successive unseen 5-minute blocks.
 
@@ -71,13 +73,17 @@ def run_archive_walk_forward(
     Each fold starts with configured initial equity and is not compounded.
     """
     missing = set(REQUIRED_TIMEFRAMES) - set(datasets_by_timeframe)
-    extra = set(datasets_by_timeframe) - set(REQUIRED_TIMEFRAMES)
+    extra = set(datasets_by_timeframe) - (set(REQUIRED_TIMEFRAMES) | {"1m"})
     if missing:
         raise ValueError("Missing archive timeframes: " + ", ".join(sorted(missing)))
     if extra:
         raise ValueError("Unexpected archive timeframes: " + ", ".join(sorted(extra)))
     if max_history_candles < 1:
         raise ValueError("max_history_candles must be positive")
+    if execution_timeframe not in ("5m", "1m"):
+        raise ValueError("execution_timeframe must be 5m or 1m")
+    if execution_timeframe == "1m" and "1m" not in datasets_by_timeframe:
+        raise ValueError("1m execution requires a 1m archive dataset")
 
     symbol = datasets_by_timeframe["5m"].symbol
     for timeframe in REQUIRED_TIMEFRAMES:
@@ -89,6 +95,17 @@ def run_archive_walk_forward(
         if not dataset.candles:
             raise ValueError(f"Archive dataset {timeframe} is empty")
 
+    if "1m" in datasets_by_timeframe:
+        one_minute = datasets_by_timeframe["1m"]
+        if one_minute.timeframe != "1m":
+            raise ValueError("Dataset key 1m does not match its timeframe")
+        if one_minute.symbol != symbol:
+            raise ValueError("All archive datasets must use the same symbol")
+        if not one_minute.candles:
+            raise ValueError("Archive dataset 1m is empty")
+
+    execution_candles_all = datasets_by_timeframe[execution_timeframe].candles
+    execution_timestamps = tuple(candle.timestamp for candle in execution_candles_all)
     decision_candles = datasets_by_timeframe["5m"].candles
     partitions = chronological_walk_forward_splits(
         decision_candles,
@@ -141,8 +158,19 @@ def run_archive_walk_forward(
             setup for setup in all_causal_setups
             if test_start < setup.signal_time <= test_end
         )
+        if execution_timeframe == "1m":
+            execution_start = bisect_left(execution_timestamps, test_start)
+            execution_end = bisect_left(execution_timestamps, test_end)
+            execution_window = execution_candles_all[execution_start:execution_end]
+            if len(execution_window) < 2:
+                raise ValueError(
+                    f"1m execution archive does not cover fold {partition.fold_number}"
+                )
+        else:
+            execution_window = partition.testing
+
         simulation = run_backtest(
-            candles=partition.testing,
+            candles=execution_window,
             setups=test_setups,
             config=config,
         )

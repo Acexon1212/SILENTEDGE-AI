@@ -137,9 +137,23 @@ jobs:
               "same_archive_verified": True,
               "same_test_window": True,
               "same_cost_scenarios": True,
-              "setup_sequence_diagnostics": {
-                  "sequential": sequential.get("setup_sequence_diagnostics", {}),
-                  "foundation": foundation.get("setup_sequence_diagnostics", {}),
+              "pipeline_diagnostics": {
+                  "sequential": {
+                      "setup_sequence": sequential.get("setup_sequence_diagnostics", {}),
+                      "signal_actions": sequential.get("signal_action_diagnostics", {}),
+                      "smart_money_status": sequential.get("smart_money_status_diagnostics", {}),
+                      "smart_money_reasons": sequential.get("smart_money_reason_diagnostics", {}),
+                      "signal_wait_reasons": sequential.get("signal_wait_reason_diagnostics", {}),
+                      "evidence_votes": sequential.get("evidence_vote_diagnostics", {}),
+                  },
+                  "foundation": {
+                      "setup_sequence": foundation.get("setup_sequence_diagnostics", {}),
+                      "signal_actions": foundation.get("signal_action_diagnostics", {}),
+                      "smart_money_status": foundation.get("smart_money_status_diagnostics", {}),
+                      "smart_money_reasons": foundation.get("smart_money_reason_diagnostics", {}),
+                      "signal_wait_reasons": foundation.get("signal_wait_reason_diagnostics", {}),
+                      "evidence_votes": foundation.get("evidence_vote_diagnostics", {}),
+                  },
               },
               "execution_cost_note": "All spread, slippage and commission values are illustrative stress assumptions, not verified venue quotes.",
               "comparison": comparisons,
@@ -157,7 +171,7 @@ jobs:
           print(json.dumps({
               "status": report["status"],
               "comparisons": len(comparisons),
-              "setup_sequence_diagnostics": report["setup_sequence_diagnostics"],
+              "pipeline_diagnostics": report["pipeline_diagnostics"],
               "output": str(root / "engine-revision-comparison.json")
           }, indent=2))
           PY

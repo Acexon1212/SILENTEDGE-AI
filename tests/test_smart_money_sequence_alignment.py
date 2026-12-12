@@ -21,7 +21,9 @@ def _inputs(*, displacement_direction: str = "BULLISH", displacement_time=None, 
         datetime(2026, 1, 1, 23, 30, tzinfo=UTC),
     )
     displacement = StructureEvent(
-        "DISPLACEMENT", displacement_direction, 2.0,
+        # This event was emitted by structure analysis only after meeting
+        # the 1.5x ATR threshold at its own candle close. Current ATR may differ.
+        "DISPLACEMENT", displacement_direction, 1.2,
         displacement_time or datetime(2026, 1, 2, 0, 5, tzinfo=UTC),
         30, datetime(2026, 1, 2, 0, 5, tzinfo=UTC),
     )
@@ -45,7 +47,7 @@ def test_smart_money_uses_prior_displacement_when_latest_candle_is_later_bos():
     latest, swing, sweep, displacement = _inputs()
     result = _analyze(latest, swing, sweep, displacement)
 
-    assert result.displacement_velocity_atr == 2.0
+    assert result.displacement_velocity_atr == 1.2
     assert result.directional_vote == 1
     assert result.status == "CONFIRMED_BULLISH"
 

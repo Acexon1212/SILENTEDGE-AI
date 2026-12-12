@@ -140,5 +140,5 @@ def test_sweep_reversal_uses_sweep_wick_and_consumes_sequence_once():
     assert setup is not None
     assert setup.direction == 1
     assert setup.stop_price == 100.4
-    assert setup.target_price == 102.2
+    assert abs(setup.target_price - 102.2) < 1e-9
     assert builder(second_time, visible) is None

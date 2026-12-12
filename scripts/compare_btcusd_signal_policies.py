@@ -10,6 +10,7 @@ import argparse
 import json
 from collections import Counter
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from statistics import median
 
@@ -615,7 +616,7 @@ def main() -> None:
             "start_utc": final_holdout_candles[0].timestamp.isoformat(),
             "end_utc": (
                 final_holdout_candles[-1].timestamp
-                + __import__("datetime").timedelta(minutes=5)
+                + timedelta(minutes=5)
             ).isoformat(),
             "selection_policy": "No policy variant, exit challenger, or CSCV calculation receives these candles.",
         },

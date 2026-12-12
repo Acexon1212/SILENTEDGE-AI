@@ -480,7 +480,7 @@ def main() -> None:
             category=MarketCategory.CRYPTO,
             backtest_config=directional_config,
             variants=variants,
-            initial_train_size=count - test_candles,
+            initial_train_size=development_count - test_candles,
             test_size=CANDLES_PER_DAY,
             minimum_trades_for_sample_review=30,
             minimum_folds_for_sample_review=3,
@@ -506,11 +506,11 @@ def main() -> None:
         # OHLC does not reveal intrabar path; the moved stop starts next candle.
         breakeven_config = replace(directional_config, breakeven_trigger_r=1.0)
         breakeven_report = run_strategy_experiments(
-            datasets,
+            selection_datasets,
             category=MarketCategory.CRYPTO,
             backtest_config=breakeven_config,
             variants=variants,
-            initial_train_size=count - test_candles,
+            initial_train_size=development_count - test_candles,
             test_size=CANDLES_PER_DAY,
             minimum_trades_for_sample_review=30,
             minimum_folds_for_sample_review=3,

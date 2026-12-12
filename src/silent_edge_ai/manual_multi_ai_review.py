@@ -112,8 +112,9 @@ def _validate_packet(packet: Mapping[str, Any]) -> None:
     """Verify packet integrity and fixed strategy/risk boundaries before use."""
     if not isinstance(packet, Mapping):
         raise ValueError("packet must be a JSON object")
-    _validate_packet(packet)
-    packet_id = packet["packet_id"]
+    packet_id = packet.get("packet_id")
+    if not isinstance(packet_id, str) or len(packet_id) != 64:
+        raise ValueError("packet is missing a valid packet_id")
     payload = {key: value for key, value in packet.items() if key != "packet_id"}
     expected = hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
     if packet_id != expected:

@@ -79,20 +79,27 @@ def test_unavailable_indicator_never_matches_an_all_group():
 
 
 def test_opposing_rules_return_wait_instead_of_picking_a_side():
-    base = _config().rules[0]
+    shared_group = RuleGroup("ALL", (
+        RuleCondition("indicator", "5m", "gte", field="rsi", value=40),
+    ))
+    base = type(_config().rules[0])(
+        rule_id="buy-trend",
+        name="Buy trend",
+        direction="BUY",
+        group=shared_group,
+    )
     sell = type(base)(
         rule_id="sell-trend",
         name="Sell trend",
         direction="SELL",
-        group=RuleGroup("ALL", (
-            RuleCondition("indicator", "4h", "eq", field="direction", value=-1),
-        )),
+        group=shared_group,
     )
-    sell_config = SignalBuilderConfig((base, sell))
-    analysis = _analysis(direction_4h=-1)
-    decision = evaluate_signal_builder(analysis, sell_config)
+    decision = evaluate_signal_builder(
+        _analysis(rsi=58), SignalBuilderConfig((base, sell))
+    )
 
     assert decision.action == "WAIT"
+    assert set(decision.matched_rule_ids) == {"buy-trend", "sell-trend"}
     assert "conflicting BUY and SELL" in decision.reasons[0]
 
 

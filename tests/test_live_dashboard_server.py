@@ -117,3 +117,39 @@ def test_dashboard_snapshot_marks_closed_market_without_calling_it_stale():
     assert analysis["timeframes"]["5m"]["freshness"] == "MARKET_CLOSED"
     assert analysis["signal"]["action"] == "WAIT"
     assert analysis["signal"]["entry"] is None
+
+
+
+def test_provider_health_tracks_recovery_after_error():
+    from scripts.serve_siftingio_dashboard import DashboardState
+
+    state = DashboardState()
+    state.set_provider_status("Kraken", "Kraken BTC/USD data error: timeout")
+    assert state.provider_health["Kraken"]["status"] == "DEGRADED"
+    assert state.provider_health["Kraken"]["last_error"] is not None
+
+    state.set_provider_status("Kraken", "Bootstrapped Kraken BTC/USD closed candles")
+    assert state.provider_health["Kraken"]["status"] == "CONNECTED"
+    assert state.provider_health["Kraken"]["last_error"] is None
+    assert state.provider_health["Kraken"]["last_success_at"] is not None
+
+
+def test_dashboard_snapshot_marks_stale_quote_and_keeps_provider_health():
+    from silent_edge_ai.siftingio_live_market_data import TradeTick
+    from scripts.serve_siftingio_dashboard import DashboardState
+
+    state = DashboardState()
+    old = datetime.now(UTC) - timedelta(minutes=3)
+    client = SimpleNamespace(
+        latest_ticks={
+            "EUR/USD": TradeTick("EUR/USD", old, 1.1, 0.0),
+        }
+    )
+    state.set_provider_status("SiftingIO", "Authenticated tier=free")
+
+    snapshot = state.snapshot(client)
+    tick = snapshot["markets"]["EUR/USD"]["tick"]
+
+    assert tick["freshness"] == "STALE"
+    assert tick["age_seconds"] >= 180
+    assert snapshot["provider_health"]["SiftingIO"]["status"] == "CONNECTED"

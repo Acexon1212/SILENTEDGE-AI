@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections import Counter
 from bisect import bisect_right
+from collections import Counter
 from datetime import timedelta
 from pathlib import Path
 

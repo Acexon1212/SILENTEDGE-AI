@@ -70,6 +70,40 @@ def test_trend_pullback_playbook_confirms_without_liquidity_sweep_or_displacemen
     assert status == "TREND_PULLBACK_CONFIRMED"
 
 
+
+def test_trend_pullback_rejects_a_stale_5m_structure_trigger():
+    setup = _trend_candles()
+    from silent_edge_ai.indicators import ema
+
+    fast = ema([row.close for row in setup], 20)[-1]
+    last = setup[-1]
+    setup[-1] = Candle(
+        timestamp=last.timestamp,
+        open=last.open,
+        high=last.high,
+        low=fast - 0.05,
+        close=last.close,
+        volume=last.volume,
+    )
+    confirmation_candles, _ = _confirmation_after(setup[-1], "BULLISH")
+    stale_event = StructureEvent(
+        "BOS", "BULLISH", 120.0,
+        confirmation_candles[1].timestamp, 1,
+        confirmation_candles[0].timestamp,
+    )
+    stale_confirmation = StructureAnalysis((), (stale_event,), ())
+
+    vote, status = _trend_pullback_setup_vote(
+        context_direction=1,
+        setup_candles=setup,
+        confirmation=stale_confirmation,
+        confirmation_candles=confirmation_candles,
+    )
+
+    assert vote is None
+    assert status == "WAIT: no 5m BOS/CHoCH after the 15m pullback"
+
+
 def test_trend_pullback_playbook_waits_without_a_later_structure_trigger():
     setup = _trend_candles()
     from silent_edge_ai.indicators import ema

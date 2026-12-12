@@ -120,7 +120,7 @@ class OKXPublicTradesClient:
         self._sleep = sleep
         self._status_callback = status_callback
         self.latest_ticks: dict[str, TradeTick] = {}
-        self.volume_profile = TradeVolumeProfile()
+        self.volume_profile = TradeVolumeProfile(source="OKX_PUBLIC_TRADES")
 
     def volume_profile_snapshot(self, symbol: str) -> dict[str, Any]:
         """Return bounded trade-derived profile variants for dashboard display."""

@@ -115,13 +115,19 @@ def summarize_directional_variant(result) -> dict:
     ordered = sorted(trades, key=lambda trade: trade.exit_time)
     winners_r = sum(trade.r_multiple for trade in ordered if trade.r_multiple > 0)
     losers_r = -sum(trade.r_multiple for trade in ordered if trade.r_multiple < 0)
-    cumulative_r = 0.0
-    peak_r = 0.0
-    max_drawdown_r = 0.0
-    for trade in ordered:
-        cumulative_r += trade.r_multiple
-        peak_r = max(peak_r, cumulative_r)
-        max_drawdown_r = max(max_drawdown_r, peak_r - cumulative_r)
+    # Walk-forward folds reset their paper account independently; calculate
+    # drawdown inside each fold and report the worst fold, not a stitched curve.
+    fold_drawdowns_r = []
+    for fold in result.report.folds:
+        cumulative_r = 0.0
+        peak_r = 0.0
+        drawdown_r = 0.0
+        for trade in sorted(fold.result.trades, key=lambda item: item.exit_time):
+            cumulative_r += trade.r_multiple
+            peak_r = max(peak_r, cumulative_r)
+            drawdown_r = max(drawdown_r, peak_r - cumulative_r)
+        fold_drawdowns_r.append(drawdown_r)
+    max_drawdown_r = max(fold_drawdowns_r, default=0.0)
 
     return {
         "name": result.name,
